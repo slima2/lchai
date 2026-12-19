@@ -1,0 +1,97 @@
+% ============================================================
+% PREAMBLE — Springer monograph (svmono) edition of the thesis
+% Page size, margins, running heads and heading styles are set by
+% svmono.cls; Springer produces the final layout, so no geometry or
+% fancyhdr settings belong here.
+% ============================================================
+
+% ---------- encoding & language ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{enumitem}
+\setlength{\emergencystretch}{3em}
+
+% ---------- fonts (as in the Springer template) ----------
+\usepackage{mathptmx}
+\usepackage{helvet}
+\usepackage{courier}
+\usepackage{type1cm}
+\usepackage{microtype}
+
+% ---------- math ----------
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{bm}
+\usepackage{mathtools}
+
+% ---------- graphics & floats ----------
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+% Figures were sized for the A4 thesis page; cap them to the svmono text block.
+\setkeys{Gin}{width=\linewidth,height=0.62\textheight,keepaspectratio}
+\usepackage{float}
+\usepackage{subcaption}
+\usepackage[labelfont=bf,font=small]{caption}
+\usepackage{pmboxdraw}
+
+% ---------- tables ----------
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{longtable}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% ---------- colour ----------
+\usepackage[dvipsnames,table]{xcolor}
+\definecolor{unifrblue}{RGB}{0,60,128}
+
+% ---------- code listings ----------
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{unifrblue}\bfseries,
+  commentstyle=\color{gray},
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray}
+}
+
+% ---------- algorithms ----------
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+
+% ---------- bibliography (natbib is loaded by the svmono "natbib" option) ----------
+\setcitestyle{numbers,square,comma,sort&compress}
+
+% ---------- index ----------
+\usepackage{makeidx}
+\makeindex
+
+% ---------- hyperlinks & references ----------
+\usepackage[colorlinks,linkcolor=unifrblue,citecolor=unifrblue,urlcolor=unifrblue]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---------- theorem-like environments (svmono loaded with nospthms) ----------
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{proposition}{Proposition}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+
+% ---------- custom commands ----------
+\newcommand{\auroc}{\text{AUROC}}
+\newcommand{\fuzzyarc}{\textsc{FuzzyArcLoss}}
+\newcommand{\abmil}{\textsc{ABMIL}}
+\newcommand{\lchai}{\textsc{LCHAI}}
+\newcommand{\ctranspath}{\textsc{CTransPath}}
+\newcommand{\xgb}{\textsc{XGBoost}}
+\newcommand{\choquet}{\text{Choquet}}
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\EE}{\mathbb{E}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\sigmoid}{sigmoid}

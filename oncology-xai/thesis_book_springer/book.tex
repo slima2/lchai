@@ -1,0 +1,54 @@
+% ============================================================
+% Springer monograph edition (svmono) of the PhD thesis
+%   S. F. Lima Reina, University of Fribourg, 2026
+%
+% Build (references are per chapter via chapterbib):
+%   pdflatex book
+%   for each chapters/*.aux and appendix/*.aux with a \bibdata line: bibtex <aux>
+%   pdflatex book ; pdflatex book
+% or simply:  python _tools/build_pdf.py
+% ============================================================
+\documentclass[graybox,natbib,nospthms]{svmono}
+
+\input{preamble_book}
+\usepackage[sectionbib]{chapterbib}
+
+\begin{document}
+
+\author{Servio Fernando Lima Reina}
+\title{Pattern-Informed Fuzzy Deep Learning for Computational Pathology}
+\subtitle{Interpretable Genotype--Phenotype Inference in Lung Adenocarcinoma under Data Scarcity}
+\maketitle
+
+\frontmatter
+\include{frontmatter/dedication}
+\include{frontmatter/preface}
+\include{frontmatter/acknowledgements}
+
+\tableofcontents
+
+\include{frontmatter/about_the_author}
+
+\mainmatter
+\part{Problem and Setting}
+\include{chapters/ch01_introduction}
+\include{chapters/ch02_luad_data}
+
+\part{Three Artefacts}
+\include{chapters/ch03_fuzzyarcloss}
+\include{chapters/ch04_mutation_mil}
+\include{chapters/ch05_interpretability}
+\include{chapters/ch06_lchai_system}
+
+\part{Synthesis}
+\include{chapters/ch07_regimes_discussion}
+\include{chapters/ch08_conclusions}
+
+\appendix
+\include{appendix/appA_reproducibility}
+
+\backmatter
+\include{appendix/appB_glossary}
+\printindex
+
+\end{document}

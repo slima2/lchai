@@ -1,0 +1,1184 @@
+% Book chapter generated from thesis sections: 4.6, 5.6, 5.7
+% Origin of each section is marked with a  %% FROM THESIS  comment.
+\chapter{The LCHAI System: From Model Output to Clinical Explanation}
+\label{book:lchai}
+\label{ch:implementation}% alias kept for cross-references from moved text
+\input{chapters/_intros/ch06_lchai_system}
+
+%% FROM THESIS Section 4.6: Multi-Ontology Knowledge Graph and Explanation Layer
+\section{Multi-Ontology Knowledge Graph and Explanation Layer}
+\label{sec:meth:ontology_method}
+ 
+This section describes the methodology for the ontology-grounded
+explanation layer of LCHAI~v2.0 (RQ6, RQ7).
+The explanation layer does not participate in model training or mutation
+prediction; it operates downstream as a semantic substrate that links
+predicted mutation states to canonical biomedical knowledge.
+ 
+\subsection{Ontology Integration}
+\label{sec:meth:ontology:integration}
+ 
+Two public biomedical ontologies provide the canonical entity
+identifiers for the knowledge graph:
+\begin{equation}
+\label{eq:kg_union}
+G = G_{\text{NCIt}} \cup G_{\text{MONDO}},
+\end{equation}
+where $G_{\text{NCIt}}$ is the NCI Thesaurus~\cite{sioutos2007ncit}
+(providing IRIs for patterns, genes, diagnoses, and treatments) and
+$G_{\text{MONDO}}$ is the Mondo Disease
+Ontology~\cite{mondo_shefchek2020} (providing cross-disease linkage).
+Rather than parsing the full OWL ontology files, the implementation
+uses a \emph{curated edge store} in which each entity is identified
+by its canonical IRI and each relationship edge carries a provenance
+attribute citing its specific literature source
+(Section~\ref{sec:impl:ontology:construction}).
+ 
+The unified graph encodes the relation chain:
+\begin{equation}
+\label{eq:kg_chain}
+\text{pattern} \xrightarrow{\texttt{assocWithMutation}}
+\text{gene} \xrightarrow{\texttt{treatedWith}}
+\text{therapy},
+\end{equation}
+grounded in canonical IRIs (Table~\ref{tab:iri_mapping}).
+ 
+\begin{table}[ht!]
+\centering
+\small
+\caption{Canonical IRI assignments for LUAD knowledge graph entities.}
+\label{tab:iri_mapping}
+\begin{tabular}{l l l l}
+\hline
+\textbf{Entity} & \textbf{Type} & \textbf{Ontology} & \textbf{Code} \\
+\hline
+Lepidic pattern & Pattern & NCIt & C55821 \\
+Acinar pattern & Pattern & NCIt & C35922 \\
+Papillary pattern & Pattern & NCIt & C35911 \\
+Micropapillary pattern & Pattern & NCIt & C36181 \\
+Solid pattern & Pattern & NCIt & C36182 \\
+Cribriform pattern & Pattern & NCIt & C35920 \\
+\hline
+EGFR & Gene & NCIt & C17757 \\
+KRAS & Gene & NCIt & C25785 \\
+TP53 & Gene & NCIt & C17359 \\
+STK11 & Gene & NCIt & C18253 \\
+KEAP1 & Gene & NCIt & C112105 \\
+RBM10 & Gene & NCIt & C115382 \\
+\hline
+Adenocarcinoma & Diagnosis & NCIt & C2852 \\
+NSCLC & Diagnosis & MONDO & 0005233 \\
+\hline
+Osimertinib & Treatment & NCIt & C116377 \\
+Sotorasib & Treatment & NCIt & C154287 \\
+Alectinib & Treatment & NCIt & C101790 \\
+\hline
+\end{tabular}
+\end{table}
+ 
+\subsection{Three-Layer Architecture and Query Flow}
+\label{sec:meth:ontology:layers}
+\label{sec:meth:ontology:sparql}
+
+At inference time, the knowledge graph is queried as a three-layer
+stack and the resulting case-specific subgraph is then injected as
+context into every downstream LLM call
+(Figure~\ref{fig:edge_store_query_flow}).
+The three layers play complementary epistemic roles:
+
+\textbf{Vocabulary scope.}
+The \emph{static} curated layer (Layer~1) uses five relation types
+(\texttt{subtypeOf}, \texttt{associatedWithMutation},
+\texttt{treatedWith}, \texttt{mutatedIn}, \texttt{equivalentClass};
+see Section~\ref{sec:impl:ontology:construction}).
+The \emph{open} DeepSearch vocabulary (Layer~3) additionally admits
+\texttt{resistantTo} and \texttt{biomarkerFor}, which encode
+\emph{negative} therapeutic and \emph{predictive} biomarker relations
+that only become meaningful as new literature accrues, and therefore
+consists of six predicates.
+The expansion is intentional: Layer~1 captures only relations with
+sufficient curated evidence at the time of writing; Layer~3 must
+ingest a broader vocabulary so the KG can grow.
+
+\textbf{Layer~1: Curated assertions.}
+A small, version-controlled set of edges encodes established clinical
+evidence. Each entity is identified by its canonical NCIt or MONDO
+IRI (Table~\ref{tab:iri_mapping}); each edge carries a
+\texttt{provenance} attribute pointing to a PMID (for pattern--gene
+correlations) or an authoritative source such as OncoKB/FDA (for
+gene--therapy edges).
+The exact edge inventory, the literature provenance per edge, and the
+fact that two patterns (acinar, cribriform) carry \emph{no}
+\texttt{associatedWithMutation} edges by deliberate omission are
+catalogued in Section~\ref{sec:impl:ontology:construction}.
+
+\textbf{Layer~2: Dynamic case filter.}
+At query time the traversal of Layer~1 is filtered against the
+current case so that only patterns with non-trivial composition,
+genes reachable from those patterns or predicted
+positive/inconclusive, and their associated therapies survive.
+The substantive design property is that the merged subgraph reflects
+the morphology actually observed on the slide rather than the
+universe of all possible LUAD relations, for example, a case
+dominated by solid and micropapillary morphology produces a subgraph
+centred on TP53 and KRAS, not on EGFR inhibitors.
+
+\textbf{Layer~3: Literature-discovered relations.}
+Relations produced by the DeepSearch batch pipeline
+(Section~\ref{sec:meth:deepsearch}) are merged into the case subgraph
+as \emph{inferred} edges, distinguished from Layer~1's \emph{asserted}
+edges so that downstream consumers (the LLM, the Graph-tab UI, the
+audit log) can treat the two epistemic statuses differently.
+The persistence backend (a relational table with an active/inactive
+flag) and the administrator-facing deactivation workflow are reported
+in Section~\ref{sec:impl:ontology:runtime}.
+
+\textbf{Graph assembly and LLM grounding.}
+The Layer~1+2 subgraph and the active Layer~3 relations are merged
+into a single case-specific JSON graph that is injected into every
+LLM prompt with the instruction to use \emph{only} these edges for
+clinical associations.
+This design enforces three properties:
+(a)~explanations evolve automatically as DeepSearch discovers new
+relations,
+(b)~the LLM cannot fabricate clinical associations absent from the
+verified KG, and
+(c)~all intensity terms are pre-computed by the fuzzy linguistic
+label system
+(Level~6, Section~\ref{sec:meth:interp:fuzzy_labels}) and injected
+verbatim, so the LLM never invents qualitative wording either.
+Clinical guardrails (e.g.~prohibition of phrases such as
+``confirmed diagnosis'') keep outputs within the system's intended
+role as a research/decision-support tool.
+Migration to a formal triplestore with SPARQL endpoints is
+identified as medium-term future work
+(Section~\ref{sec:disc:future:medium}).
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/edge_store_query_flow.png}
+\caption[Three-layer KG architecture and query flow]{%
+    Three-layer knowledge graph architecture and query flow.
+    \textbf{Layer~1} (blue): 30 curated edges with PMID provenance.
+    \textbf{Layer~2} (green): dynamic case filtering retains only
+    patterns, genes and therapies relevant to the case.
+    \textbf{Layer~3} (red): DeepSearch-discovered relations retrieved
+    from PostgreSQL (\texttt{is\_active = true}).
+    \textbf{Graph assembly} (purple): asserted and inferred edges are
+    merged into a JSON graph, injected into the LLM prompt with fuzzy
+    linguistic labels (Level~6) and clinical guardrails.}
+\label{fig:edge_store_query_flow}
+\end{figure}
+
+\subsection{DeepSearch: Continuous Knowledge Enrichment}
+\label{sec:meth:deepsearch}
+
+The DeepSearch pipeline addresses a methodological gap left open by
+Layer~1: a curated edge store frozen at the time of writing would
+quickly become stale relative to the LUAD literature.
+The methodological design is a six-stage batch pipeline that
+(i)~queries the literature, (ii)~extracts candidate relations via an
+LLM under a constrained predicate vocabulary, (iii)~links extracted
+entities to canonical IRIs, (iv)~deduplicates triples,
+(v)~enforces type-constraint validity, and (vi)~persists the survivors
+under version control.
+The substantive design properties at this layer are
+\emph{constrained generation} (the LLM is restricted to a fixed
+predicate vocabulary so it cannot invent new edge types),
+\emph{symbolic verification} (every triple must pass type-constraint
+validation before persistence), and \emph{reversible curation}
+(administrators can deactivate false-positive triples without
+destroying the audit record).
+The concrete query bank, LLM backend, type rules and storage
+backend (together with the run-time success criterion for RQ7) are
+reported in Section~\ref{sec:impl:ontology:deepsearch} and
+Section~\ref{sec:eval:lchai}.
+
+A representative failure mode that motivates the
+deactivation-without-deletion design is the
+acinar/KRAS co-occurrence: a paper mentioning ``acinar'' and ``KRAS''
+in the same abstract does not imply a positive association, pooled
+evidence shows an inverse relationship,
+OR~$= 0.65$, $p < 0.01$~\cite{ejso2019pooled}.
+Without an explicit administrator override, even a type-correct triple
+of this form would otherwise propagate into the LLM prompt.
+
+%% FROM THESIS Section 5.6: Integrative System: LCHAI v2.0
+% ============================================================================
+\section{Integrative System: LCHAI v2.0}
+\label{sec:impl:lchai}
+% ============================================================================
+
+LCHAI (\emph{Lung Cancer Histologic Analysis with AI}) is an integrative clinical decision support prototype that demonstrates the translational potential of the three artifacts.
+Version~2.0, implemented as a web-based application, integrates the following components.
+The mutation models deployed in LCHAI are the checkpoints trained on the 505-slide TCGA-LUAD benchmark cohort of Chapter~\ref{book:mil}; the screenshots reproduced in this chapter were captured from an interactive LCHAI~v2.0 session and document the \emph{interface}, so the per-slide values visible in them (e.g.\ $P(\text{mut})$, SHAP split, ablation delta) are those returned by the checkpoint loaded in that session and may differ from the case-study values of Chapter~\ref{book:interpretability}, which are the canonical ones.
+The end-to-end demonstration of LCHAI~v2.0 on six representative
+TCGA-LUAD slides is reported in Section~\ref{sec:eval:lchai}, and
+the demonstration of the multi-level interpretability framework
+that LCHAI surfaces is answered as RQ4 in
+Section~\ref{sec:eval:rq4}.
+
+\subsection{System Architecture}
+\label{sec:impl:lchai:arch}
+
+LCHAI follows a modular architecture with four processing layers:
+
+\begin{enumerate}
+    \item \textbf{Slide processing layer:} Accepts an uploaded SVS file, performs tiling, and extracts CTransPath embeddings and pattern probabilities using the frozen Artifact~1 model.
+
+    \item \textbf{Analysis layer:} Runs the Pattern-Informed ABMIL (Artifact~2) and optionally the Fuzzy Choquet MIL (Artifact~3) to produce mutation predictions for all six target genes. Additionally computes slide-level pattern distribution statistics.
+
+    \item \textbf{Interpretability layer:} Generates the six-level
+    interpretability framework: attention heatmaps (Level~1), pattern
+    overlay maps (Level~2), SHAP decompositions (Level~3), Choquet
+    Shapley values and interaction indices (Level~4, for FC-MIL genes),
+    per-slide feature channel ablation comparisons (Level~5,
+    Section~\ref{sec:meth:interp:ablation}) that run the B2 and B3
+    checkpoints alongside the primary model on the same tile set, and
+    fuzzy linguistic labels (Level~6,
+    Section~\ref{sec:impl:lchai:fuzzy_labels}) that classify all
+    numeric XAI outputs into calibrated intensity terms injected into
+    LLM-generated explanations.
+
+    \item \textbf{Knowledge layer:} Links mutation predictions to a three-layer biomedical knowledge graph (Section~\ref{sec:impl:ontology}) encoding pattern-to-gene and gene-to-treatment associations with PMID provenance, and provides literature enrichment through the DeepSearch pipeline that queries PubMed, Semantic Scholar, and arXiv (Section~\ref{sec:impl:ontology:deepsearch}).
+\end{enumerate}
+
+\subsection{Clinical Slide Filtering: Pen Marker and Artefact Rejection}
+\label{sec:impl:lchai:pen_filters}
+
+Clinical slides frequently carry pathologist annotations (pen marks,
+circled regions, case identifiers) that are absent from curated
+research cohorts such as TCGA.
+When processing hospital slides, LCHAI applies an additional
+colour-specific filtering stage (Stage~2) beyond the universal
+tissue mask and brightness checks described in
+Section~\ref{sec:impl:data:tile_filtering}:
+
+\begin{description}
+    \item[Blue pen.]
+    $(B > R + 40) \wedge (B > G + 30) \wedge (B > 120)$; rejected if
+    $> 10\%$ of pixels match.
+
+    \item[Red pen.]
+    $(R > 180) \wedge (R > G + 50) \wedge (R > B + 50)$; rejected if
+    $> 15\%$ of pixels match.
+
+    \item[Green marker.]
+    $(G > R + 30) \wedge (G > B + 30)$; rejected if $> 25\%$ of
+    pixels match.
+
+    \item[Olive/yellow marker.]
+    $(R > 160) \wedge (G > 140) \wedge (B < 80) \wedge
+    (R + G > 3.0B)$; rejected if $> 20\%$.
+
+    \item[Light blue / pale blue / teal.]
+    Separate filters for these hues, with thresholds between 20\% and
+    50\% depending on colour specificity.
+
+    \item[India ink.]
+    Dark marks with slight blue cast (intensity $< 60$, $B > 0.8R$);
+    rejected if $> 12\%$.
+
+    \item[Straight-edge detection.]
+    High directional gradient asymmetry (ratio $> 3.0$) detects
+    barcodes, printed labels, and coverslip edges.
+
+    \item[Non-H\&E colour cast.]
+    Tiles where fewer than 30\% of pixels have a red component
+    exceeding the blue component by at least 30 are rejected as
+    incompatible with H\&E staining.
+\end{description}
+
+The thresholds were calibrated empirically on a set of 12 hospital
+slides containing diverse pen colours and artefacts, with the
+requirement that $< 1\%$ of true tissue tiles are falsely rejected.
+On clinical slides, this stage rejects an additional 25--40\% of
+tile candidates beyond Stages~0 and~1.
+Figure~\ref{fig:pen_marker_filters} summarises the complete Stage~2
+filtering pipeline.
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{chapters/figures/pen_marker_filters.png}
+\caption[Stage~2 pen marker and artefact rejection filters]{%
+    Stage~2 colour-specific pen marker and structural artefact
+    rejection filters, applied only to clinical hospital slides.
+    \textbf{Left (blue cluster):} six colour filters for blue pen,
+    red pen, green marker, olive/yellow marker, light blue/teal, and
+    India ink, each with pixel-percentage thresholds.
+    \textbf{Right (amber cluster):} structural filters for
+    straight-edge artefacts (barcodes, labels) and non-H\&E colour
+    cast.
+    Tiles failing any filter are rejected; passing tiles proceed as
+    accepted tissue.
+    Calibrated on 12 hospital slides with $< 1\%$ false tissue
+    rejection rate.}
+\label{fig:pen_marker_filters}
+\end{figure}
+
+Additionally, the pattern overlay is clipped to a per-pixel tissue
+mask derived from the original image (pixels with greyscale
+intensity $< 220$), preventing the Gaussian-smoothed colour overlay
+from bleeding onto white background regions.
+
+
+\subsection{Confidence Calibration}
+\label{sec:impl:lchai:confidence}
+
+LCHAI gates each mutation prediction by a
+\emph{per-gene cohort-level} reliability flag (a population-level
+verdict on the held-out folds, not a per-slide attribute) computed
+from the K-fold evaluation.
+The flag is derived \emph{from AUROC alone}: a gene is declared
+\emph{Conclusive} if and only if its 5-fold mean AUROC is at or above
+the discrimination floor, and \emph{Inconclusive} otherwise.
+The threshold is set at AUROC~$= 0.70$, following the widely adopted
+Hosmer--Lemeshow classification~\cite{hosmer2000applied} which defines
+AUROC in the range $[0.70, 0.80)$ as \emph{acceptable discrimination}
+(Table~5.2 in the original reference).
+Below 0.70, the model's ranking ability is considered insufficient
+for clinical decision support, even as a screening tool.
+A prevalence-aware extension that also incorporates AUPRC is
+identified as future work in Chapter~\ref{book:conclusions}; AUPRC is
+already reported in parallel in Chapter~\ref{book:mil} but does
+not enter the gating criterion.
+
+\begin{itemize}
+    \item \textbf{Conclusive} ($\geq 0.70$ AUROC in K-fold): TP53, EGFR. The prediction is presented with the confidence score.
+    \item \textbf{Inconclusive} ($< 0.70$ AUROC in K-fold): KRAS, STK11, KEAP1, RBM10. The prediction is presented with a disclaimer: ``This gene's mutation status cannot be reliably predicted from histological features alone. Molecular testing is recommended.''
+\end{itemize}
+
+The cribriform pattern class is further flagged with a ``moderate confidence'' indicator (per-class F1 = 83.6\% in K-fold), alerting the pathologist that cribriform-dominant regions have higher classification uncertainty.
+
+\subsection{User Interface}
+\label{sec:impl:lchai:ui}
+
+LCHAI~v2.0 presents a tabbed web interface deployed at
+\url{https://lchai.gptfy.biz}, accessible via Keycloak-authenticated
+login. Role-based access control is managed by Keycloak (realm
+\texttt{oncology}), supporting \texttt{clinician}, \texttt{admin},
+and \texttt{auditor} roles.
+The interface consists of four principal tabs (\emph{Analysis},
+\emph{Viewer}, \emph{Graph}, and
+\emph{Admin}) each described below with reference to case
+TCGA-99-8025-01A-01-TS1.
+
+\subsubsection{Analysis Tab}
+\label{sec:impl:lchai:ui:analysis}
+
+The Analysis tab (Figure~\ref{fig:lchai_v2_images}) is the primary
+clinical dashboard, integrating image upload, mutation prediction results,
+the six-level interpretability framework, and the
+ontology-grounded explanations into a single unified view.
+It is organised into gene sub-tabs sorted by descending $P(\text{mut})$,
+with the highest-probability mutation selected by default.
+Each gene sub-tab presents the following components.
+Components~2--6 below materialise Levels~1--6 of the
+multi-level interpretability framework introduced in
+Section~\ref{sec:impl:lchai:arch}: the side-by-side overlays render
+Levels~1--2, the SHAP panel renders Level~3, the Choquet panel
+renders Level~4, the ablation panel renders Level~5, and the fuzzy
+linguistic labels woven through the explanation text render Level~6.
+
+\textbf{Component~1: Gene Header.}
+Displays the gene name, $P(\text{mut})$ as a percentage, a confidence
+label (\emph{Conclusive} if the gene's 5-fold mean
+AUROC~$\geq 0.70$, \emph{Inconclusive} otherwise), the prediction
+method (B2 embeddings, PI-ABMIL, or FC-MIL), and the model AUROC.
+
+\textbf{Component~2: Side-by-Side Visual Overlays.}
+Two images are displayed simultaneously: (i)~a \emph{Pattern Overlay} showing the tile-level categorical colour map of the six growth patterns with a legend listing each pattern name and its composition percentage; and (ii)~an \emph{ABMIL Attention Heatmap} showing the spatial distribution of gated attention weights (top-200 tiles highlighted).
+Both images support interactive hover: hovering over the pattern overlay displays the tile's classified pattern; hovering over the attention heatmap displays a fuzzy linguistic attention label computed from the tile's attention percentile (e.g., ``High Attention, p97'').
+
+\textbf{Component~3: SHAP Decomposition with Fuzzy Balance Label.}
+A stacked bar shows the relative SHAP contribution of
+\emph{embedding dimensions} (0--511) versus
+\emph{pattern dimensions} (512--517).
+The embedding dimensions encode the rich morphological features
+learned by CTransPath~\cite{wang2022ctranspath} from 15~million histopathological patches (nuclear
+shape and chromatin texture, glandular architecture, stromal composition,
+cell density, and staining gradients) while the six pattern dimensions
+represent the explicitly labelled growth patterns
+(lepidic, acinar, papillary, micropapillary, solid, cribriform).
+This decomposition therefore reveals whether the model relies on
+interpretable domain knowledge (patterns) or on opaque but
+high-dimensional visual features (embeddings) for each gene.
+A fuzzy linguistic label classifies the balance (e.g., ``Embedding-Led,'' ``Balanced,'' ``Pattern-Dominated'') using trapezoidal membership functions over the pattern contribution percentage (Section~\ref{sec:impl:lchai:fuzzy_labels}).
+
+\textbf{Component~4: Ablation Comparison.}
+Three vertical bars compare $P(\text{mut})$ from three independently trained models: Combined (518-d, i.e.\ the PI-ABMIL condition, displayed as ``Combined'' in the LCHAI clinical interface), Embedding-only (512-d), and Pattern-only (6-d).
+A delta indicator states whether adding patterns helps or hurts the prediction.
+An explanatory note clarifies that each bar represents a different model and that the $P(\text{mut})$ in the gene header corresponds to the gene-optimal method.
+
+\textbf{Component~5: AI-Generated Explanation.}
+A GPT-4o-mini--generated explanation integrates all preceding components into a structured clinical narrative.
+The explanation cites $P(\text{mut})$, the SHAP balance using the system's fuzzy label, the ablation comparison results, and literature-expected pattern associations with numbered PubMed references from the knowledge graph.
+All fuzzy linguistic labels used in the explanation are computed deterministically by the system and injected into the LLM prompt, preventing the language model from hallucinating intensity terms (Section~\ref{sec:impl:lchai:fuzzy_labels}).
+
+\textbf{Component~6: Fuzzy Choquet Analysis (Conditional).}
+Displayed only when the ablation comparison shows that patterns contribute positively (Combined~$>$~Embedding-only).
+Shows: (i)~a fuzzy Shapley profile classification (e.g., ``Near-Uniform'') with per-pattern singleton importance bars and individual fuzzy labels; (ii)~a pairwise interaction index table with fuzzy intensity classifications (e.g., ``Moderate Synergy~$\uparrow$''); and (iii)~an optional LLM-generated interpretation using the system-computed fuzzy labels.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_analysis_tab_overview.png}
+\caption[LCHAI~v2.0 Analysis tab: TP53 overview]{%
+    LCHAI~v2.0 Analysis tab displaying results for TP53
+    ($P(\text{mut}) = 93.2\%$, Conclusive; interface screenshot, values
+    as returned by the session checkpoint, see
+    Section~\ref{sec:impl:lchai}).
+    Gene sub-tabs sorted by descending $P(\text{mut})$ are shown
+    at the top (TP53 selected as highest).
+    \textbf{Top row}: Side-by-side pattern overlay (left) with
+    composition percentages in the legend, and ABMIL attention
+    heatmap (right) with interactive hover support.
+    \textbf{Middle row}: SHAP decomposition with ``Balanced'' fuzzy
+    label (left) and ablation comparison with model clarification
+    text (right).}
+\label{fig:lchai_v2_images}
+\end{figure}
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_analysis_explanation.png}
+\caption[LCHAI~v2.0 Analysis tab: AI explanation with citations]{%
+    AI-Generated Explanation for TP53 on the same slide.
+    The explanation cites $P(\text{mut}) = 93.2\%$, the SHAP balance
+    (``Balanced''), the ablation delta ($-36.1$\,pp), and
+    literature-expected pattern associations with numbered PubMed
+    references [1]~(Zhang et~al., 2022) and [2]~(TCGA, 2014)
+    obtained from the knowledge graph.
+    The ``REFERENCES'' section below provides clickable PubMed links.
+    All fuzzy labels and clinical facts are system-controlled.}
+\label{fig:lchai_v2_explanation}
+\end{figure}
+
+\subsubsection{Viewer Tab}
+\label{sec:impl:lchai:ui:viewer}
+
+The Viewer tab (Figure~\ref{fig:lchai_v2_viewer}) provides an
+interactive whole-slide image viewer with four overlay modes selectable
+via numbered buttons:
+\begin{enumerate}
+    \item \textbf{Original:} The unmodified H\&E-stained slide at full
+    resolution, navigable via pan and zoom.
+    \item \textbf{Patterns:} A tile-level colour overlay showing the
+    predicted histological pattern for each tile (lepidic, acinar,
+    papillary, micropapillary, solid, cribriform), with adjustable
+    opacity. The overlay is clipped to tissue regions to prevent
+    colour bleeding onto the glass background.
+    \item \textbf{Attention:} A spatial attention map highlighting the
+    top-200 tiles by gated attention weight.
+    Attended tiles are filled with semi-transparent cyan, with intensity
+    proportional to the normalised attention weight; white contour lines
+    delineate the high-attention regions at multiple thresholds.
+    \item \textbf{Combined:} A merged view superimposing both pattern
+    colours and attention intensity, enabling simultaneous assessment
+    of \emph{what} the model sees and \emph{where} it attends.
+\end{enumerate}
+The viewer displays the dominant pattern name, total tile count, and
+current zoom level in the header bar.
+A colour legend at the bottom maps each pattern to its assigned colour.
+
+\begin{figure}[!tbp]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_viewer_patterns_99_8025.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_viewer_attention_99_8025.png}
+\end{minipage}
+\caption[LCHAI~v2.0 Viewer tab]{%
+    LCHAI~v2.0 Viewer tab for case TCGA-99-8025.
+    \textbf{Left}: Pattern overlay mode showing the tile-level categorical colour map
+    with adjustable opacity (lepidic = blue, acinar = red, papillary = yellow,
+    micropapillary = green, solid = dark red, cribriform = cyan).
+    \textbf{Right}: ABMIL attention map mode showing the top-200
+    attended tiles highlighted in cyan with white contour borders.
+    Both overlays are clipped to tissue regions; the user can pan, zoom, and
+    toggle between all four modes (Original, Patterns, Attention, Combined).}
+\label{fig:lchai_v2_viewer}
+\end{figure}
+
+\textbf{Active Learning: Pattern Correction Mode.}
+The Viewer tab includes a built-in expert correction tool for the
+active learning mechanism described in
+Section~\ref{sec:meth:active_learning}.
+Clicking ``Correct Patterns'' activates a lasso drawing mode: the
+pathologist clicks and drags to draw a polygon over misclassified tiles.
+All tiles whose centre falls within the polygon are selected
+(highlighted in red, Figure~\ref{fig:lchai_v2_active_learning}).
+The pathologist then selects the correct pattern from a dropdown of
+the six ANORAK classes and clicks ``Save \& Retrain.''
+
+The system submits the corrections to the \texttt{active-learning-service}
+microservice, which:
+\begin{enumerate}
+    \item Persists corrections in the database with provenance metadata
+    (expert identity, timestamp, original vs corrected labels).
+    \item Downloads the pre-computed tile embeddings from object storage.
+    \item Runs delta training: head-only fine-tuning of the
+    FuzzyArcLoss~V2 classification head for \textbf{10~epochs at
+    learning rate $10^{-5}$}, with a buffer of original tiles
+    (\texttt{buffer\_ratio = 0.3}, i.e.~30\,\% of the training batch
+    is drawn from the unmodified slide tiles to prevent catastrophic
+    forgetting of the classes the expert did \emph{not} correct).
+    The full run completes in $\sim$30~seconds on a single CPU core,
+    making the loop interactive and avoiding any GPU dependency at
+    point-of-care deployment.
+    \item Saves the updated model as a new immutable version in
+    object storage (MinIO/S3) using a timestamped naming convention
+    such as \texttt{model\_v2.0.1\_20260411.pth}.
+    The original checkpoint is never overwritten, enabling rollback
+    and full version audit.
+    \item Re-runs the full inference pipeline with the corrected
+    classifier, producing updated pattern overlays and mutation
+    predictions.
+\end{enumerate}
+
+A real-time progress bar tracks the retraining status.
+The pathologist can draw multiple lassos to accumulate corrections
+before submitting, and the feedback loop allows further corrections
+after reviewing the updated overlay.
+Figure~\ref{fig:active_learning_workflow} illustrates the complete
+workflow.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_active_learning_correction.png}
+\caption[LCHAI~v2.0 Viewer: Active Learning correction mode]{%
+    LCHAI~v2.0 Viewer tab in pattern correction mode.
+    The pathologist has drawn a lasso around 152 micropapillary-classified
+    tiles and selected ``acinar'' as the correct pattern.
+    Selected tiles are highlighted in red.
+    The sidebar shows the correction panel with pattern dropdown,
+    tile count, and ``Save \& Retrain'' button.
+    A ``Delta Training in Progress'' indicator is visible at the top.}
+\label{fig:lchai_v2_active_learning}
+\end{figure}
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/active_learning_workflow.png}
+\caption[Active Learning correction workflow]{%
+    Active Learning expert correction workflow.
+    The pathologist (1)~identifies misclassified tiles in the pattern
+    overlay, (2)~draws a lasso to select them, (3)~assigns the correct
+    pattern, (4)~submits corrections, (5)~delta training runs
+    ($\sim$30 seconds, head-only), and (6)~updated overlays and
+    mutation predictions are displayed.
+    The feedback loop allows iterative refinement.}
+\label{fig:active_learning_workflow}
+\end{figure}
+
+Figure~\ref{fig:active_learning_delta} shows the corresponding model-side
+view of the same loop: which weights are frozen, which are updated, the
+buffer of original tiles that prevents catastrophic forgetting, and the
+versioned MinIO checkpoint that the microservice writes at the end of
+the run.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/active_learning_delta_training.png}
+\caption[Delta training architecture for active learning]{%
+    Delta training architecture (model-side view of the same loop
+    illustrated in Figure~\ref{fig:active_learning_workflow}).
+    The CTransPath backbone and the $768 \to 512$ projection head are
+    \textbf{frozen}; only the FuzzyArcLoss~V2 cosine head
+    ($\mathbf{W} \in \mathbb{R}^{6 \times 512}$, $\sim$3{,}072
+    parameters) is fine-tuned on the corrected tile embeddings plus a
+    30\,\% buffer of original tiles drawn from the same slide.
+    The updated checkpoint is stored as a new immutable version in
+    MinIO/S3 with a timestamped filename, leaving the original
+    checkpoint intact for rollback and audit.}
+\label{fig:active_learning_delta}
+\end{figure}
+
+\subsubsection{Graph Tab}
+\label{sec:impl:lchai:ui:graph}
+
+The Graph tab (Figure~\ref{fig:lchai_v2_graph}) displays an interactive
+force-directed knowledge graph dynamically constructed from the case's
+inference results and the curated ontology layer
+(Section~\ref{sec:impl:ontology}).
+Nodes are colour-coded by entity type: blue~= case, red~= gene,
+orange~= pattern, green~= diagnosis, cyan~= stage,
+dark red~= mutation, purple~= treatment, and grey~= ontology reference.
+Edges are drawn as solid lines (asserted/curated relations) or dashed
+lines (inferred morphology--molecular relations and relations
+discovered by the DeepSearch pipeline).
+
+A ``Rebuild Graph'' button triggers re-computation of the case-specific
+subgraph, and an ``Explain with AI'' button invokes the LLM explanation
+agent (Section~\ref{sec:impl:ontology:llm}) to produce a
+natural-language narrative displayed below the graph
+(Figure~\ref{fig:lchai_v2_graph_explain}). The explanation
+summarises the detected histological patterns, predicted mutations,
+treatment options, and relevant disclaimers.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_graph_tab_55_7815.png}
+\caption[LCHAI~v2.0 Graph tab]{%
+    LCHAI~v2.0 Graph tab displaying the hierarchical knowledge graph for case
+    TCGA-55-7815. The graph is organized in layers, from top to bottom: Case (blue),
+    Patterns (orange), Diagnosis (green), Genes (red) and
+    Treatments (purple). Solid lines represent asserted/curated relations;
+    dashed lines represent inferred relations from the DeepSearch pipeline.
+    KRAS [POS] and TP53 [POS] are linked to their respective targeted therapies
+    (sotorasib, adagrasib for KRAS; checkpoint-related for TP53).
+    The graph can be exported in OWL/RDF format for downstream ontological analysis.}
+\label{fig:lchai_v2_graph}
+\end{figure}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_graph_explain_ai.png}
+\caption[LCHAI~v2.0 Graph: LLM explanation]{%
+    LLM-generated natural language explanation for the case-specific knowledge
+    graph. The explanation summarises the detected histological patterns,
+    predicted mutations, associated treatment options, and relevant clinical
+    disclaimers. The narrative is generated by GPT-4o-mini using the graph
+    structure as context.}
+\label{fig:lchai_v2_graph_explain}
+\end{figure}
+
+\subsubsection{Fuzzy Linguistic Labels for XAI Outputs}
+\label{sec:impl:lchai:fuzzy_labels}
+
+Numeric XAI outputs (SHAP percentages, Choquet Shapley values,
+interaction indices, and attention weights) are difficult for clinicians
+to interpret without a reference scale.
+LCHAI~v2.0 addresses this by applying \emph{fuzzy linguistic labels}:
+trapezoidal membership functions (Section~\ref{sec:bg:fuzzy:sets}) that
+map continuous numeric values to human-readable intensity terms.
+Five fuzzy scales are defined:
+(1)~\textbf{SHAP Balance} (Embedding-Dominated to Pattern-Dominated);
+(2)~\textbf{Shapley Profile} (Uniform to Highly Polarised);
+(3)~\textbf{Shapley Individual} (Average to Strongly Above/Below);
+(4)~\textbf{Interaction Index} (Negligible to Very Strong, with Synergy/Redundancy direction);
+(5)~\textbf{ABMIL Attention Level} (Very Low to Very High Attention).
+All thresholds are configurable via the Fuzzy Labels panel of the Admin section.
+
+\textbf{Anti-hallucination mechanism (implementation of the design in
+Section~\ref{sec:meth:interp:fuzzy_labels}).}
+The fuzzy labels are computed deterministically by the backend and
+injected verbatim into the LLM prompt with an explicit instruction:
+``\emph{Use these exact labels.\ Do NOT invent different intensity
+words.}''
+Together with the KG grounding of clinical associations, this
+realises the dual anti-hallucination property analysed at the
+methodological level in Section~\ref{sec:meth:interp:fuzzy_labels}.
+
+\textbf{Fourth level of fuzzy logic.}
+This extends the coherent application of fuzzy logic to a fourth level:
+(i)~training (FuzzyArcLoss~V2), (ii)~representation (soft probabilities),
+(iii)~aggregation (Choquet integral), and (iv)~interpretation (fuzzy
+linguistic labels on XAI outputs).
+
+\begin{figure}[!tbp]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/shap_decomp_STK11_55_7815_bar.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/shap_decomp_STK11_55_7815_patterns.png}
+\end{minipage}
+\caption[LCHAI~v2.0 SHAP Decomposition: STK11]{%
+    SHAP decomposition for STK11 (PI-ABMIL method) on
+    TCGA-55-7815 (P(mut)~$= 0.5\%$, Inconclusive).
+    \textbf{Left}: Embedding vs.\ pattern contribution stacked bar.
+    Embeddings contribute 51\% and patterns 49\% of the SHAP
+    attribution.
+    Note that SHAP attribution reflects how the model distributes
+    attention, not necessarily positive contribution (see
+    Section~\ref{sec:eval:interp:enrichment} for ablation evidence).
+    \textbf{Right}: Pattern-dimension SHAP values showing the
+    absolute contribution of each histological pattern.
+    Lepidic has the highest $|$SHAP$|$ value, followed by
+    micropapillary and cribriform.
+    STK11 is associated with a variable, immune-cold microenvironment~\cite{skoulidis2015krassubsets,skoulidis2018stk11pd1}; the diffuse SHAP distribution across patterns
+    is consistent with this characterisation.}
+\label{fig:lchai_v2_shap_decomp}
+\end{figure}
+
+% Old Output 4 text removed — Choquet description is now in the Analysis Tab section above.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_analysis_choquet_fuzzy.png}
+\caption[LCHAI~v2.0 Analysis: Choquet Shapley with fuzzy labels]{%
+    Analysis tab for KRAS (Inconclusive, 3.3\% in this session
+    screenshot; the canonical case-study value for the same slide is
+    reported in Chapter~\ref{book:interpretability}) showing the
+    AI-generated explanation, references, and the conditional Fuzzy
+    Choquet MIL panel (displayed because patterns contribute
+    positively for KRAS).
+    \textbf{Choquet panel}: ``Profile: Uniform'' badge indicates
+    near-uniform Shapley values; per-pattern bars show individual
+    fuzzy labels (``Average''); the interaction index table classifies
+    each pair (e.g., ``Moderate Synergy~$\uparrow$'' for
+    lepidic$\times$solid at $+0.032$).
+    The morphologic profile at the bottom shows the six-pattern
+    composition of the slide.}
+\label{fig:lchai_v2_choquet}
+\end{figure}
+
+\subsubsection{Admin Tab}
+\label{sec:impl:lchai:ui:admin}
+
+The Admin tab (accessible only to users with the \texttt{admin} role)
+provides seven sub-tabs:
+
+\begin{enumerate}
+    \item \textbf{Parameters:} Adjustable inference parameters including
+    the AUROC conclusive threshold, maximum tiles per WSI, and
+    permutation analysis repeats
+    (Figure~\ref{fig:lchai_v2_admin_params}).
+
+    \item \textbf{DeepSearch Pipeline:} Interface for running the
+    relation-discovery pipeline (Section~\ref{sec:impl:ontology:deepsearch})
+    on free-text input or batch literature queries.
+
+    \item \textbf{Reference:} Clinical reference tables for mutation
+    probability interpretation ranges.
+
+    \item \textbf{KG Versions:} Knowledge graph snapshot management with
+    versioned changelogs.
+
+    \item \textbf{Ontology Management:} Interface for creating ontology
+    update proposals and reviewing discovered relations.
+
+    \item \textbf{Audit Log:} A chronological log of all system events
+    (image uploads, inference completions) recording the authenticated
+    user, case identifier, action type, and timestamp
+    (Figure~\ref{fig:lchai_v2_audit}).
+
+    \item \textbf{Fuzzy Labels:} An editor for the five trapezoidal
+    membership function scales used to classify XAI outputs
+    (Section~\ref{sec:impl:lchai:fuzzy_labels}).
+    Each scale displays editable rows (label, colour, trapezoidal
+    corners $[a,b,c,d]$) with a real-time SVG preview, enabling domain
+    experts to calibrate linguistic boundaries without code changes.
+\end{enumerate}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_admin_params.png}
+\caption[LCHAI~v2.0 Admin: System Parameters]{%
+    System Parameters sub-tab in the Admin panel. Adjustable per-gene AUROC
+    thresholds, prediction method selection (B2/PI-ABMIL/FC-MIL), and inference parameters
+    (classification threshold, min/max tiles). Default AUROC values are the
+    mean across 5-fold CV on the 505-slide TCGA-LUAD benchmark cohort
+    (Chapter~\ref{book:mil}).}
+\label{fig:lchai_v2_admin_params}
+\end{figure}
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_admin_audit_new.png}
+\caption[LCHAI~v2.0 Admin: Audit Log]{%
+    Audit Log sub-tab in the Admin panel. Each event records the
+    authenticated user, event type (\texttt{image.uploaded}),
+    case identifier, filename, and UTC timestamp.
+    Events are published via RabbitMQ and persisted by the
+    audit-service consumer.}
+\label{fig:lchai_v2_audit}
+\end{figure}
+
+%% FROM THESIS Section 5.7: Implementation of the Ontology Explanation Layer
+\section{Implementation of the Ontology Explanation Layer}
+\label{sec:impl:ontology}
+ 
+This section describes the software implementation of the multi-ontology
+knowledge graph and explanation layer that addresses RQ6 and RQ7.
+The empirical evaluation of the knowledge-graph demo (NCIt/MONDO
+IRIs, provenance-tagged relations) is reported in
+Section~\ref{sec:eval:rq6}; the evaluation of the DeepSearch
+enrichment pipeline (50 candidate relations across PubMed,
+Semantic Scholar and arXiv with type-constraint validation) is
+reported in Section~\ref{sec:eval:rq7}.
+ 
+\subsection{Knowledge Graph Construction}
+\label{sec:impl:ontology:construction}
+
+The knowledge graph is constructed as a \emph{curated edge store}
+rather than by parsing complete OWL ontology files.
+Each entity (pattern, gene, diagnosis, treatment) is identified by
+its canonical IRI from the NCI Thesaurus (NCIt) or MONDO Disease
+Ontology, and each relationship edge carries a \texttt{provenance}
+attribute citing the specific evidence source.
+
+Table~\ref{tab:kg_curated_edges} summarises the curated pattern--gene
+edges and their literature provenance.
+The full knowledge base contains 30 curated edges across five
+relationship types:
+
+\begin{itemize}
+    \item \texttt{subtypeOf}: histological patterns as subtypes of
+    adenocarcinoma (WHO 2021~\cite{who2021thoracic})
+    \item \texttt{associatedWithMutation}: pattern--gene morphology-molecular
+    correlations, each backed by a specific PubMed citation;
+    where applicable, edges are cross-validated against
+    CIViC clinical-evidence assertions for the same
+    gene--diagnosis pair
+    \item \texttt{treatedWith}: gene--drug therapeutic relations
+    (OncoKB/FDA-approved)
+    \item \texttt{mutatedIn}: gene--diagnosis relations
+    (COSMIC, with TCGA prevalence corroboration)
+    \item \texttt{equivalentClass}: cross-ontology mapping
+    (NCIt $\leftrightarrow$ MONDO)
+\end{itemize}
+
+\begin{table}[ht!]
+\centering
+\caption[Curated pattern--gene edges with literature provenance]{%
+    Curated \texttt{associatedWithMutation} edges in the knowledge
+    graph. Each edge links a histological growth pattern to a driver
+    gene based on published morphology--molecular correlation studies.
+    Percentages in the \emph{Evidence} column report co-occurrence
+    prevalence in the cited \emph{external literature cohorts}
+    (e.g., Suda~2017 Japanese cohort; Zhang~2022 Chinese cohort;
+    Rekhtman~2013 MSKCC cohort) used as \emph{a priori} provenance for
+    the curated edge; they are \emph{not} measured on the
+    505-slide TCGA-LUAD benchmark cohort used for inference in this book.
+    Patterns without established gene associations (acinar, cribriform)
+    have no edges.}
+\label{tab:kg_curated_edges}
+\small
+\begin{tabular}{l l l l}
+\hline
+\textbf{Pattern} & \textbf{Gene} & \textbf{Evidence} & \textbf{Reference} \\
+\hline
+Lepidic & EGFR & 90.5\% EGFR in lepidic &
+  \cite{suda2017egfrlepidic} \\
+Papillary & EGFR & EGFR-enriched intermediate &
+  \cite{yoshizawa2011iaslcpattern} \\
+Micropapillary & TP53 & TP53 57.4\% in micropap.\ LUAD &
+  \cite{zhang2022micropaptp53} \\
+Micropapillary & ALK & ALK+ in micropap.\ histology &
+  \cite{yoshida2011alkhistology} \\
+Solid & KRAS & Solid 27\% in KRAS+ &
+  \cite{rekhtman2013krassolid} \\
+Solid & TP53 & TP53 high-grade association &
+  \cite{tcga2014luad} \\
+\hline
+Acinar & n/a & No enrichment (pooled OR 0.65 KRAS) &
+  \cite{ejso2019pooled} \\
+Cribriform & n/a & Rare; no established association & n/a \\
+\hline
+\end{tabular}
+\end{table}
+ 
+\subsection{Three-Layer Runtime Architecture}
+\label{sec:impl:ontology:runtime}
+ 
+At inference time, the knowledge graph operates through three layers
+(Figure~\ref{fig:kg_layers}):
+ 
+\textbf{Layer~1 (Curated):} 30 hand-curated edges grounded in
+WHO 2021, OncoKB/FDA, and peer-reviewed literature (with specific
+PMIDs as provenance, see Table~\ref{tab:kg_curated_edges}).
+This layer is static and version-controlled.
+ 
+\textbf{Layer~2 (Dynamic case filter):} the system queries the case's
+inference results and retains only the subgraph relevant to its pattern
+composition and mutation predictions.
+Nodes with no connection to the case are suppressed.
+ 
+\textbf{Layer~3 (DeepSearch-discovered):} periodically enriched by the
+batch pipeline described in Section~\ref{sec:impl:ontology:deepsearch}.
+Discovered relations are persisted in a PostgreSQL relational table
+(\texttt{discovered\_relations}) and retrieved at graph-build time via
+a SQL query (\texttt{SELECT... FROM discovered\_relations WHERE
+is\_active = true}).
+
+\textbf{Query mechanism.}
+The curated edges (Layer~1) are stored as Python dictionaries and
+traversed via direct dictionary lookups, no triplestore or SPARQL
+endpoint is involved in the default deployment.
+The codebase includes a SPARQL query module capable of querying an
+Apache Fuseki triplestore as an alternative backend, but this path
+is disabled by default.
+Migration to a formal triplestore with SPARQL endpoints is identified
+as medium-term future work
+(Section~\ref{sec:disc:future:medium}), which would enable standard
+OWL reasoning and federated queries across external biomedical
+knowledge bases.
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{chapters/figures/kg_three_layer_architecture.png}
+\caption[Three-layer knowledge graph architecture]{%
+    Three-layer knowledge graph architecture.
+    \textbf{Layer~1} (top): curated assertions from WHO, OncoKB/FDA,
+    TCGA/CIViC, and COSMIC with provenance annotations.
+    \textbf{Layer~2} (middle): dynamic case filtering for
+    TCGA-55-7815 (micropapillary 79.4\%, acinar 17.1\%); only TP53 and KRAS
+    and their therapies (sotorasib for KRAS) are retained; TP53 has
+    no targeted therapy.
+    \textbf{Layer~3} (bottom): DeepSearch pipeline ingesting PubMed,
+    Semantic Scholar, and arXiv abstracts, extracting relation triples
+    via LLM, and merging validated edges as \texttt{inferred} relations.}
+
+\label{fig:kg_layers}
+\end{figure}
+ 
+\subsection{Dynamic Case Graph}
+\label{sec:impl:ontology:case_graph}
+
+The rendered case graph for TCGA-55-7815 is shown in
+Figure~\ref{fig:lchai_v2_graph} (Section~\ref{sec:impl:lchai:ui:graph}).
+The graph contains 22 nodes and 31 edges (30 curated + 1 DeepSearch-discovered),
+dynamically assembled from the curated knowledge base and active
+discovered relations based on the case's pattern composition
+(micropapillary-predominant, 79.4\%) and mutation predictions
+(KRAS [POS] and TP53 [POS]).
+The hierarchical layout (from Case through Patterns, Diagnosis and
+Genes down to Treatments) makes the clinical reasoning chain visually
+explicit.
+Solid edges represent curated relations (WHO, OncoKB);
+dashed edges represent inferred morphology--molecular correlations
+(each with a PMID) and relations discovered by the
+DeepSearch pipeline (Section~\ref{sec:impl:ontology:deepsearch}).
+The graph is exportable in OWL/RDF format for downstream ontological
+analysis.
+This demonstration meets the RQ6 success criterion: a case-specific
+knowledge graph with typed entities and provenance categories.
+ 
+\subsection{DeepSearch Enrichment Pipeline}
+\label{sec:impl:ontology:deepsearch}
+ 
+The DeepSearch pipeline discovers new
+pattern--gene--treatment relationships from the scientific literature
+and incorporates them into the knowledge graph as Layer~3 edges.
+The pipeline operates in six stages:
+
+\begin{enumerate}
+    \item \textbf{Batch literature search.}
+    Twelve curated queries (Table~\ref{tab:deepsearch_queries}) are
+    dispatched against three databases: PubMed (NCBI E-utilities API),
+    Semantic Scholar (Graph API), and arXiv (OAI API).
+    Up to five papers per source per query are retrieved, yielding up
+    to $12 \times 3 \times 5 = 180$ candidate abstracts per batch run.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{The 12 curated DeepSearch queries used for batch literature
+search. Queries are grouped by topic: pattern--mutation associations
+(Q1--Q3), treatment--mutation relationships (Q4--Q10), and emerging
+biomarkers and methods (Q11--Q12).}
+\label{tab:deepsearch_queries}
+\begin{tabular}{c l}
+\hline
+\textbf{ID} & \textbf{Query string} \\
+\hline
+Q1 & lung adenocarcinoma histologic pattern EGFR KRAS mutation association \\
+Q2 & lepidic acinar papillary micropapillary solid pattern lung cancer prognosis \\
+Q3 & lung adenocarcinoma morphology molecular subtypes targetable mutations \\
+Q4 & EGFR mutant NSCLC targeted therapy osimertinib resistance \\
+Q5 & KRAS G12C lung cancer sotorasib adagrasib clinical trial \\
+Q6 & ALK rearrangement NSCLC alectinib lorlatinib treatment \\
+Q7 & BRAF V600E lung adenocarcinoma dabrafenib trametinib \\
+Q8 & RET fusion NSCLC selpercatinib pralsetinib \\
+Q9 & MET exon 14 skipping lung cancer capmatinib tepotinib \\
+Q10 & HER2 ERBB2 NSCLC trastuzumab deruxtecan \\
+Q11 & NSCLC immunotherapy biomarker PD-L1 TMB \\
+Q12 & lung cancer histopathology deep learning mutation prediction \\
+\hline
+\end{tabular}
+\end{table}
+
+    \textbf{Scope justification.}
+    Queries Q1--Q3 directly target the six genes and six patterns
+    analysed in this book.
+    Queries Q4--Q10 extend coverage to the broader NSCLC therapeutic
+    landscape (ALK, BRAF, RET, MET, HER2) for two reasons:
+    (i)~clinicians interpreting a negative prediction
+    (e.g., ``EGFR not detected'') need context about alternative
+    actionable targets to guide the next diagnostic step; and
+    (ii)~seeding the KG with these relations enables future extension
+    of LCHAI to additional genes without rebuilding the knowledge base.
+    Q11--Q12 cover immunotherapy biomarkers and methodological advances,
+    providing contextual depth for the discussion layer.
+
+    \item \textbf{LLM relation extraction.}
+    Each abstract is processed by an LLM (OpenAI GPT-4o-mini) with a
+    structured prompt that constrains output to JSON triples of the
+    form (\emph{subject entity}, \emph{predicate}, \emph{object entity},
+    \emph{evidence quote}).
+    Allowed predicates are restricted to six domain-specific
+    relationships: \emph{associatedWithMutation},
+    \emph{treatedWith}, \emph{subtypeOf}, \emph{mutatedIn},
+    \emph{resistantTo}, and \emph{biomarkerFor}.
+
+    \item \textbf{Entity linking.}
+    Extracted entity names (e.g., ``KRAS'', ``solid pattern'') are
+    mapped to canonical ontology IRIs via a curated entity dictionary
+    covering all genes, patterns, diagnoses, and treatments in the
+    knowledge base.
+    Unresolved entities are discarded.
+
+    \item \textbf{Deduplication.}
+    Triples with identical (subject IRI, predicate, object IRI)
+    from multiple papers are merged, preserving all source citations.
+
+    \item \textbf{Type-constraint validation.}
+    Rules analogous to SHACL shapes enforce type compatibility:
+    the \emph{associatedWithMutation} predicate requires a pattern
+    as subject and a gene as object;
+    \emph{treatedWith} requires a gene as subject and a treatment
+    as object.
+    Triples violating these constraints are rejected.
+
+    \item \textbf{Versioned persistence.}
+    Valid relations are stored in a versioned database table with
+    metadata: paper source (PubMed/Semantic Scholar/arXiv), paper ID,
+    evidence quote, and an active/inactive flag.
+    A full changelog tracks additions, modifications, and
+    deactivations.
+\end{enumerate}
+
+\paragraph{Graph integration.}
+When the clinician clicks ``Rebuild Graph'' in the Graph tab, the
+system merges Layer~1 curated edges with all \texttt{is\_active = true}
+discovered relations from Layer~3.
+Discovered edges appear as dashed orange arrows in the graph
+visualisation, distinguished from solid grey curated edges.
+Hovering over any edge displays its provenance (PMID or paper source).
+
+\paragraph{False positive mitigation.}
+LLM-extracted relations may contain false positives, for example,
+a paper mentioning ``acinar'' and ``KRAS'' in the same abstract
+does not necessarily imply a positive association (pooled evidence
+actually shows an inverse relationship, OR~$= 0.65$,
+$p < 0.01$~\cite{ejso2019pooled}).
+Discovered relations can be individually deactivated by an
+administrator via the ``Discovered Relations'' panel, setting
+\texttt{is\_active = false} without deleting the record.
+This preserves the audit trail while preventing incorrect edges
+from appearing in the case graph.
+ 
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_admin_deepsearch.png}
+\caption[DeepSearch admin interface (v2.0)]{%
+    DeepSearch batch pipeline interface in the LCHAI~v2.0 Admin panel.
+    The ``Run DeepSearch Pipeline'' button accepts free-text input for
+    single-query relation extraction via LLM.
+    The ``Run Batch Literature Search'' button launches 12 curated
+    queries across PubMed, Semantic Scholar, and arXiv.
+    Pipeline History shows executed jobs with status, source type,
+    validation results, and creation timestamp.
+    Validated discovered relations with provenance
+    pointers are demonstrated (RQ7 success criterion).}
+\label{fig:deepsearch_ui}
+\end{figure}
+ 
+\subsection{LLM-Based Natural Language Explanation}
+\label{sec:impl:ontology:llm}
+
+Beyond the structured graph, an explanation agent generates
+natural-language summaries from the case graph's node and edge lists.
+The agent supports multiple LLM backends (OpenAI GPT-4o-mini, Anthropic
+Claude~3.5 Haiku) selectable via configuration, and includes clinical
+guardrails that prevent
+prohibited phrases such as ``definitive diagnosis'' or ``confirmed
+diagnosis,'' ensuring outputs remain within the system's intended scope
+as a research and decision-support tool.
+
+A critical design decision is that \textbf{every LLM explanation
+is grounded in the current state of the knowledge graph}, not in
+hardcoded clinical associations.
+Before generating any explanation, the backend retrieves the
+case-specific subgraph (curated edges + DeepSearch-discovered
+relations) and injects its nodes and edges into the LLM prompt
+as structured context.
+The prompt explicitly instructs the LLM:
+
+\begin{quote}
+\emph{``Use ONLY these knowledge graph edges for pattern--gene and
+gene--treatment associations.
+Do NOT invent associations not present in this graph.''}
+\end{quote}
+
+This architecture realises the two properties motivated at the
+methodological level (Section~\ref{sec:meth:ontology:layers},
+``Graph assembly and LLM grounding''):
+\emph{dual anti-hallucination grounding} (the LLM cannot fabricate
+clinical associations because its factual context is constrained to
+verified KG edges with provenance, and all intensity terms come from
+the fuzzy linguistic labels of
+Section~\ref{sec:impl:lchai:fuzzy_labels}), and
+\emph{dynamic updating} (when DeepSearch discovers a new relation,
+it is automatically included in subsequent explanations without any
+code change).
+
+The frontend queries a dedicated API endpoint that returns the full
+set of curated and discovered pattern--gene and gene--treatment edges,
+ensuring that all UI components display associations consistent with
+the current KG state.
+
+Two distinct LLM explanation modes are implemented:
+
+\textbf{Graph-level explanation} (Graph tab, ``Explain with AI'' button):
+generates a holistic case narrative from the knowledge graph's node and
+edge lists, covering detected patterns, predicted mutations, treatment
+options, and clinical disclaimers.
+The full graph context is always injected.
+
+\textbf{Gene-level explanation} (Analysis tab):
+generates a per-gene narrative integrating the SHAP fuzzy balance
+label, ablation comparison, literature citations from the knowledge
+graph, and Choquet Shapley fuzzy classifications.
+The prompt includes:
+(i)~the SHAP balance fuzzy label (e.g., ``Balanced''),
+(ii)~ablation delta with constructive/destructive classification,
+(iii)~pattern--gene associations from the KG with numbered PMID
+references,
+(iv)~the slide's morphological profile, and
+(v)~for Choquet genes, the Shapley profile and interaction index
+fuzzy labels.
+All fuzzy labels are system-computed and injected verbatim into the
+prompt (Section~\ref{sec:impl:lchai:fuzzy_labels}), preventing the
+LLM from hallucinating intensity terms.
+
+An example gene-level explanation for KRAS on TCGA-55-7815, as
+generated in the same interactive session as the screenshots above
+(the per-slide numbers are the session values, not the canonical
+case-study values of Chapter~\ref{book:interpretability}):
+\begin{quote}
+\emph{``The mutation probability for KRAS is P(mut) = 3.3\%, which
+is classified as inconclusive due to a model AUROC of 0.609.
+The SHAP balance classification indicates a \textbf{``Balanced''}
+contribution, where patterns account for 42.2\% of the total
+attribution.
+In the ablation study, three independently trained models produced
+mutation probabilities of 1.9\% (combined), 1.2\% (embedding-only),
+and 18.4\% (pattern-only), with the addition of patterns improving
+the prediction by +0.6 percentage points.
+The observed pattern composition includes micropapillary (79.4\%),
+acinar (17.1\%), cribriform (2.5\%), and solid (0.6\%),
+which aligns with literature that associates high-grade growth patterns
+with KRAS mutations [1].
+Molecular testing is required to confirm the mutation.
+This analysis is generated by the LCHAI~v2.0 research system
+(THESIS\_INTERNAL evidence).''}
+\end{quote}
+
+The explanation uses the system fuzzy label ``Balanced'' (not
+invented by the LLM), cites the knowledge graph reference [1]
+(Rekhtman et~al., 2013~\cite{rekhtman2013krassolid}) as a clickable
+PubMed link, and ends with the book disclaimer.
+ 
+
+% ============================================================================
+
+% ---------- chapter references (chapterbib) ----------
+\bibliographystyle{spbasic}
+\bibliography{references}

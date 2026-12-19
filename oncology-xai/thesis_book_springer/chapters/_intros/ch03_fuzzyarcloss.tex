@@ -1,0 +1,26 @@
+\abstract{The growth patterns of lung adenocarcinoma do not have sharp
+borders: neighbouring patterns blend into one another, and expert
+annotators disagree precisely at these transitions. This chapter
+presents FuzzyArcLoss~V2, a sample-wise fuzzy modulation of the ArcFace
+angular margin that relaxes the margin for morphologically ambiguous
+tiles and keeps it strict for clear ones. After introducing angular-margin
+losses and the required notions of fuzzy set theory, the chapter details
+the design and implementation of the loss and benchmarks it against 17
+alternatives in a single-run screening and against four representatives
+of the loss families (ArcFace, SphereFace, Softmax and the sub-centre
+FuzzyArcLoss~V3) in a 15-run K-fold protocol, where FuzzyArcLoss~V2 obtains the highest
+mean macro-F1 ($92.31\%\pm2.05$, statistically tied with ArcFace and
+Softmax), and its advantage depends on morphological boundaries rather than on
+class size, a rule that transfers to other grading problems in
+pathology.}
+
+This chapter presents the first artefact of the book, the pattern
+classifier whose fuzzy outputs feed every later stage.
+Sections~\ref{sec:bg:angular_margin}--\ref{sec:bg:fuzzy_margin} give the
+background on angular margins and fuzzy sets,
+Sections~\ref{sec:meth:pattern_classifier}--\ref{sec:uc:pipeline_fixes}
+describe the design, the implementation and the audit of the training
+pipeline, and Section~\ref{sec:eval:pattern} reports the evaluation.
+
+% BOOK-TODO: the design section (~5,600 words) and the implementation
+% section overlap; merge them and move hyperparameter detail to Appendix A.

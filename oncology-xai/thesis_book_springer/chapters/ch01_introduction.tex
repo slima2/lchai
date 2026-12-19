@@ -1,0 +1,1097 @@
+% Book chapter generated from thesis sections: 1.1, 1.2, 1.6, 1.3, 3.6, 1.4, 3.8, 2.11, 1.5, 1.7
+% Origin of each section is marked with a  %% FROM THESIS  comment.
+\chapter{Introduction}
+\label{book:introduction}
+\label{ch:introduction}% alias kept for cross-references from moved text
+\input{chapters/_intros/ch01_introduction}
+
+%% FROM THESIS Section 1.1: Motivation: Interpretability Gap and Data-Scale Barrier
+% ============================================================
+\section{Motivation: Interpretability Gap and Data-Scale Barrier}
+\label{sec:intro:motivation}
+% ============================================================
+
+This book addresses a weakly supervised classification problem at
+the intersection of computer vision, fuzzy logic, and biomedical
+informatics.
+The input is a gigapixel whole-slide image (WSI) of a tissue
+biopsy (typically $10^9$--$10^{10}$ pixels, comparable in file size
+to a feature film) and the output is a binary prediction for each of
+several target genes: \emph{mutated} or \emph{wild-type} (normal).
+The only supervision available is a single patient-level label per
+gene; no annotation indicates \emph{which} regions of the image carry
+the mutation signal.
+This is the canonical multiple-instance learning (MIL) setting,
+where each image is a ``bag'' of thousands of ``instances'' (tiles)
+and only the bag-level label is known.
+
+The application domain is lung adenocarcinoma
+(LUAD)~\cite{sung2021global}, the most common subtype of lung
+cancer.
+In clinical oncology, knowing which genes are mutated determines
+which drugs a patient can receive: for example, patients with
+\emph{EGFR} mutations benefit from targeted inhibitors that are
+ineffective for wild-type patients~\cite{herbst2018lung}.
+The gold standard for mutation detection is DNA sequencing, which
+requires specialised laboratory infrastructure, trained personnel,
+and significant turnaround
+times~\cite{vanderlaan2018molecular}, a critical delay during which
+patients cannot receive optimal treatment.
+In resource-limited settings, sequencing may not be available at
+all~\cite{sung2021global}.
+
+\emph{Computational pathology} offers an alternative: since every
+patient already has a stained tissue slide examined by a pathologist,
+a model that can ``read'' mutation signals from the slide image could
+provide a rapid preliminary prediction without additional laboratory
+procedures.
+Deep learning methods have demonstrated that this is
+feasible~\cite{coudray2018classification, kather2020pancancer,
+saldanha2023npj}, but existing approaches exhibit two fundamental
+limitations that motivate this book:
+
+\paragraph{Limitation 1: The interpretability gap.}
+End-to-end convolutional neural networks (e.g., Inception-v3~\cite{coudray2018classification}) and large-scale foundation models (e.g., CHIEF~\cite{wang2024chief}, GigaPath~\cite{xu2024gigapath}) learn internal feature representations that do not correspond to any named histopathological entity. When such a model predicts ``TP53 mutated, confidence 0.83,'' no human-readable explanation is available. A pathologist cannot verify, critique or contextualise the prediction. This severely limits clinical adoption, as clinical decision-support systems require \emph{actionable interpretability}, not merely a confidence score, but a reasoning pathway expressed in the language of the domain~\cite{holzinger2019causability}.
+
+\paragraph{Limitation 2: The data-scale barrier.}
+
+Recent state-of-the-art results have been achieved with proprietary
+multicentric datasets of thousands of patients:
+DeepGEM~\cite{zhao2025deepgem} used 3{,}637 patients from 16 Chinese
+hospitals; EAGLE~\cite{campanella2025eagle} used 8{,}461 slides with
+Microsoft Research resources; CHIEF was pretrained on 60{,}530 whole-slide images and GigaPath on
+1.3 billion pathology tiles from 171{,}189 slides, respectively.
+These resources are categorically unavailable to the vast majority of
+academic research groups.
+The largest publicly accessible LUAD cohort with paired WSIs and mutation
+annotations is The Cancer Genome Atlas (TCGA), comprising approximately
+668 patients (687 slides)~\cite{tcga2014luad}, two orders ofmagnitude smaller than these industrial-scale datasets.\footnote{The
+TCGA-LUAD project on the GDC has expanded since its original 2014 release.
+The slide inventory assembled for this book holds 687 slides from 668
+unique patients (19 patients contributed more than one slide); the
+mutation benchmark itself is run on the 505 patients with exactly one
+diagnostic slide and a sequencing record (Chapter~\ref{book:luad}).
+The commonly cited figure of $\sim$557 refers to the case count in the
+original TCGA publication~\cite{tcga2014luad}.}Methods that require massive data to achieve competitive performance are
+therefore not directly applicable in data-scarce research environments.
+\paragraph{The opportunity: domain knowledge as a computational prior.}
+LUAD is classified by the World Health Organisation (WHO) into five predominant growth patterns (lepidic, acinar, papillary, micropapillary, and solid) each with documented statistical associations with specific molecular subtypes~\cite{travis2011iaslc, tsao2015subtype}. This book adopts the six ANORAK-annotated growth patterns (the five WHO patterns plus cribriform) as domain knowledge that has never been explicitly incorporated as a \emph{structured computational prior} into modern mutation prediction pipelines. This book explores whether doing so can compensate for data scarcity while simultaneously providing the interpretable reasoning pathway that end-to-end models lack.
+
+%% FROM THESIS Section 1.2: Central Hypothesis of the Thesis
+% ============================================================
+\section{Central Hypothesis of the Book}
+\label{sec:intro:hypothesis}
+% ============================================================
+
+This book investigates the following central hypothesis:
+
+\begin{quote}
+\textbf{H:} \emph{Structured domain knowledge: specifically,
+expert-defined histological growth patterns encoded through fuzzy set
+theory, can be injected into a deep learning mutation prediction
+pipeline to simultaneously
+(a)~achieve competitive predictive performance under data scarcity
+($<$700 public slides), and
+(b)~render the resulting predictions \textbf{interpretable} through
+a multi-level, clinically verifiable inspection framework, and,
+through that framework, \textbf{explainable} via knowledge-graph--grounded
+natural-language rationales, to a degree that no end-to-end black-box
+approach offers.}
+\end{quote}
+
+The two italicised terms in clause~(b) carry the technical
+meanings established in
+Section~\ref{sec:bg:xai:definitions}, \emph{interpretability}
+as a structural property of the model (the six-level inspection
+framework, the intrinsic Choquet Shapley values, and the
+Conclusive/Inconclusive cohort flag) and \emph{explainability}
+as the post-hoc, knowledge-graph--grounded natural-language layer
+built on top of it, and they are claimed at different evidence
+levels: the interpretability claim is empirically tested in
+Chapters~\ref{book:mil} and~\ref{book:interpretability}; the explainability layer is
+implemented and inspected qualitatively, but its formal
+evaluation (faithfulness audit, knowledge-graph correctness, and
+reader study) is reserved for future work
+(Section~\ref{sec:disc:future}).
+
+The hypothesis is \emph{gene-conditional} and
+\emph{aggregator-conditional} rather than all-or-nothing: whether
+fuzzy pattern knowledge yields a predictive gain for a given gene
+depends jointly on (a) whether the discriminative signal for that
+gene admits a representation within the ANORAK 6-pattern ontology,
+and (b) whether the downstream aggregator can read that
+representation.
+Each gene in the panel therefore constitutes an independent test of
+\textbf{H}, and the verdict on \textbf{H} is the conjunction of the
+per-gene verdicts together with the system-level instrumentation
+test below.
+
+Operationally, the hypothesis is \emph{falsifiable} along three
+independent axes.
+It would be rejected if
+(i)~pattern-informed models systematically degraded predictive
+performance below embedding-only baselines for \emph{every} gene in
+the target panel;
+(ii)~no aggregation mechanism in the candidate space (additive
+concatenation, learned attention, or fuzzy Choquet integral) could
+exploit the pattern channel to outperform the embedding-only
+baseline for \emph{any} gene;
+or (iii)~the proposed pipeline could not be \emph{instrumented} to
+produce the six interpretability layers end to end, or the
+resulting explanations could not be grounded in provenance-tagged
+ontology IRIs.
+Genes for which no aggregator within the ANORAK simplex recovers a
+discriminative signal are themselves a finding to be characterised
+under RQ2(ii) (the \emph{coverage} limit of the pattern
+ontology) rather than evidence against the hypothesis as a whole.
+The seven research questions below operationalise this hypothesis
+into testable sub-questions.
+
+%% FROM THESIS Section 1.6: Principal Contributions C1--C6
+% ============================================================
+\section{Principal Contributions C1--C6}
+\label{sec:intro:contributions}
+% ============================================================
+
+The principal contributions of this book are:
+
+\begin{enumerate}
+    \item \textbf{C1: FuzzyArcLoss~V2 (Artefact 1).}
+    A novel angular margin loss function that adapts the angular
+    penalty per-sample through an explicit fuzzy membership function
+    $\mu$, reducing the margin for ambiguous samples near class
+    boundaries.
+    The method is targeted at histopathological pattern classification,
+    where inter-class transitions are inherently fuzzy.
+    Specified, implemented and evaluated against fixed-margin
+    baselines in Chapter~\ref{book:fuzzyarcloss}, and
+    discussed in Chapter~\ref{book:discussion}.
+
+    \item \textbf{C2: Pattern-informed ABMIL (Artefact 2).}
+    The first attention-based MIL architecture to concatenate
+    validated fuzzy histological pattern probabilities with
+    self-supervised visual embeddings as input to a mutation
+    prediction aggregator, enabling a six-level interpretability
+    framework over the same trained model.
+    Designed, implemented and evaluated in Chapter~\ref{book:mil},
+    its interpretability framework is demonstrated in
+    Chapter~\ref{book:interpretability}, and it is discussed in
+    Chapter~\ref{book:discussion}.
+
+    \item \textbf{C3: Fuzzy Choquet MIL (Artefact 3).}
+    A novel MIL aggregation module based on the discrete Choquet
+    integral with a learned 2-additive fuzzy measure, designed to
+    capture supra-additive interactions between histological patterns
+    and to expose them as interpretable Shapley values and pairwise
+    interaction indices.
+    Specified and evaluated against attention-based aggregation in
+    Chapter~\ref{book:mil}, its learned measure is analysed in
+    Chapter~\ref{book:interpretability}, and it is discussed in
+    Chapter~\ref{book:discussion}.
+
+    \item \textbf{C4: LCHAI~v2.0 clinical prototype.}
+    An integrative clinical decision-support system that demonstrates
+    the translational potential of artefacts C1--C3 within a unified
+    workflow on TCGA-LUAD~\cite{tcga2014luad}, combining tile-level
+    pattern classification, slide-level mutation prediction with
+    confidence calibration, the six-level interpretability framework
+    of C2, and a biomedical knowledge graph linking mutations to
+    therapeutic targets.
+    Implemented in Chapter~\ref{book:lchai}, demonstrated on
+    representative TCGA-LUAD cases in
+    Chapter~\ref{book:interpretability}, and discussed in
+    Chapter~\ref{book:discussion}.
+
+    \item \textbf{C5: Mechanism-bound utility of fuzzy
+    representations (analytical insight).}
+    An analytical contribution that characterises \emph{when} fuzzy
+    pattern encodings provide a measurable advantage over crisp
+    one-hot encodings in mutation prediction, framed in terms of the
+    aggregator's ability to model inter-pattern interactions rather
+    than as a property of any specific gene set.
+    Established through the per-gene and per-slide ablation analyses
+    of Chapters~\ref{book:mil}--\ref{book:interpretability} and synthesised in
+    Chapter~\ref{book:discussion}.
+
+    \item \textbf{C6: Ontology-grounded explanation layer.}
+    A three-tier knowledge graph architecture (a curated layer of
+    clinical assertions, a dynamic per-case filtering layer, and a
+    DeepSearch literature enrichment layer) that links predicted
+    mutations to therapeutic targets through provenance-tagged
+    relations grounded in NCIt and MONDO ontologies (RQ6, RQ7).
+    Designed and implemented in Chapter~\ref{book:lchai}, and
+    demonstrated in Chapter~\ref{book:interpretability}.
+\end{enumerate}
+
+%% FROM THESIS Section 1.3: Research Questions RQ1--RQ7
+% ============================================================
+\section{Research Questions RQ1--RQ7}
+\label{sec:intro:rq}
+% ============================================================
+
+Guided by the design science research (DSR) paradigm~\cite{hevner2004design, peffers2007dsrm}, which focuses on the construction and evaluation of artefacts that address identified problems, this book formulates the following research questions from a computer science and engineering perspective.
+Each RQ addresses a specific aspect of the central hypothesis (Section~\ref{sec:intro:hypothesis}):
+
+\begin{description}
+    \item[\textbf{RQ1} (Fuzzy representation learning).] \emph{How can fuzzy set theory be integrated into angular margin loss functions to produce an adaptive, per-sample margin modulation mechanism for histopathological pattern classification, and does the resulting loss function outperform fixed-margin baselines under conditions of small training sets and fuzzy inter-class boundaries?}
+
+    \item[\textbf{RQ2} (Pattern-informed multiple-instance learning).]
+    This question is decomposed into two complementary sub-questions:
+    \begin{description}
+        \item[\textbf{RQ2(i)}.]
+        \emph{Can the explicit injection of fuzzy histological pattern
+        probabilities (derived from a validated pattern classifier) as
+        structured features into an attention-based MIL aggregator
+        improve or preserve mutation prediction performance relative to
+        using visual embeddings alone, thereby providing an interpretable
+        morphological reasoning channel?}
+        \item[\textbf{RQ2(ii)}.]
+        \emph{For the genes where pattern injection does not improve
+        performance, which mutations have no exploitable morphological
+        footprint within the ANORAK 6-pattern ontology, and what
+        mechanisms account for these failures?}
+    \end{description}
+    The two parts together frame RQ2 as a question about both the
+    \emph{utility} and the \emph{coverage} of the pattern channel.
+
+    \item[\textbf{RQ3} (Fuzzy aggregation for mutation prediction).] \emph{Does a fuzzy Choquet integral aggregation module, which models supra-additive interactions among histological pattern memberships through a learned fuzzy measure, capture biologically meaningful inter-pattern dependencies that standard attention pooling mechanisms miss?}
+
+    \item[\textbf{RQ4} (Clinically meaningful interpretability).]
+\emph{Does the pattern-informed approach yield
+\textbf{interpretability} (in the sense of
+Section~\ref{sec:bg:xai:definitions}), through a six-level
+inspection framework comprising spatial attention maps, pattern
+overlays, SHAP decomposition, intrinsic Choquet Shapley values,
+per-slide feature channel ablation, and fuzzy linguistic
+labels, that a pathologist could in principle verify against the
+original slide?
+Do fuzzy linguistic labels computed by the system and injected
+into LLM-generated rationales prevent hallucination of intensity
+terms?}
+RQ4 concerns the \emph{structural} interpretability of the
+model and is evaluated empirically
+(Chapter~\ref{book:interpretability}); its companion question
+RQ6 below concerns the \emph{post-hoc} natural-language
+explanation layer.
+  \item[\textbf{RQ5} (Data scarcity).]
+    \emph{Does the incorporation of domain knowledge (validated histological
+    patterns) via fuzzy logic provide a greater relative benefit under data
+    scarcity (505 TCGA-LUAD benchmark slides) than it would under data abundance, thereby
+    offering a methodological alternative to the brute-force scaling pursued
+    by foundation models?}
+ 
+    \item[\textbf{RQ6} (Ontology-grounded explainability).]
+    \emph{Can the pipeline produce ontology-grounded,
+    provenance-tagged natural-language case explanations
+    (\textbf{explainability} in the sense of
+    Section~\ref{sec:bg:xai:definitions}) that link predicted
+    histological patterns, mutation hypotheses, and therapeutic
+    options in a clinically auditable knowledge graph?}
+    RQ6 establishes the explainability layer as a system
+    capability; its formal evaluation (faithfulness audit,
+    knowledge-graph correctness, and reader study) is left to
+    future work and is enumerated in
+    Section~\ref{sec:disc:future}.
+ 
+    \item[\textbf{RQ7} (Knowledge graph enrichment).]
+    \emph{Does the DeepSearch enrichment pipeline produce candidate new
+    biomedical relations (each carrying a PMID provenance pointer and
+    a type-constraint validation against NCIt/MONDO) in the executed
+    run, and can these candidates be incorporated as versioned
+    additions into the knowledge graph for subsequent cases, pending
+    formal expert validation?}
+
+    
+\end{description}
+
+These questions are deliberately framed from a computer science perspective.
+RQ1 addresses \emph{representation learning} with fuzzy-theoretic foundations.
+RQ2 addresses \emph{feature fusion} and \emph{prior knowledge
+injection} in deep learning architectures, with sub-question RQ2(ii)
+asking the complementary \emph{ontology-coverage} question of which
+mutations have no exploitable morphological footprint.
+RQ3 addresses \emph{fuzzy aggregation operators} as alternatives to neural
+attention.
+RQ4 addresses \emph{clinically meaningful interpretability} through spatial
+attention and pattern attribution.
+RQ5 addresses \emph{domain knowledge utility} under data scarcity.
+RQ6 and RQ7 address \emph{ontology-grounded explainability} and
+\emph{knowledge graph enrichment} as the explanation layer of the
+LCHAI~v2.0 instantiation (LCHAI = \emph{Lung Cancer Histologic
+Analysis with AI}, the integrative system that composes all
+three artefacts and the explanation layer into a single
+clinical-prototype application).
+The medical domain (LUAD mutation prediction) serves as the use case in which
+the artefacts are instantiated and evaluated.
+
+%% FROM THESIS Section 3.6: Research Questions: Use-Case-Specific Mapping
+% ============================================================================
+\section{Research Questions: Use-Case-Specific Mapping}
+\label{sec:uc:clinical_questions}
+% ============================================================================
+
+Section~\ref{sec:intro:rq} formulated
+seven research questions (RQ1--RQ7) that operationalise the central
+hypothesis $\mathbf{H}$ at the abstract methodological level.
+This section does \emph{not} restate them; instead it makes the
+mapping explicit between each RQ, the artefact that addresses it under
+the LUAD use case, the evaluation method employed in
+Chapters~\ref{book:fuzzyarcloss}--\ref{book:interpretability}, and the success criterion against which
+the verdict is rendered.
+The reader is referred to Section~\ref{sec:intro:rq} for the canonical
+RQ wording (which decomposes RQ2 into RQ2(i) and RQ2(ii), and which
+treats the DeepSearch outputs of RQ7 as \emph{candidate} relations
+pending formal expert validation).
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Mapping of research questions to artefacts and evaluation
+methods.}
+\label{tab:rq_mapping}
+\begin{tabular}{c p{3.14cm} p{2.89cm} p{2.89cm}}
+\hline
+\textbf{RQ} & \textbf{Artefact} & \textbf{Evaluation method} &
+\textbf{Success criterion} \\
+\hline
+RQ1 & FuzzyArcLoss V2 & 5-fold $\times$ 3-seed macro-F1; paired
+$t$-test vs baselines & V2 $\geq$ ArcFace mean F1; $p < 0.05$ vs
+$\geq$1 baseline \\
+RQ2(i) & Pattern-Informed ABMIL & 5-fold AUROC on 6 genes; comparison vs
+ABMIL-emb (B2) & PI-ABMIL $\geq$ B2 mean AUROC on $\geq$1 gene \\
+RQ2(ii) & Per-gene regime analysis & Three-regime taxonomy:
+\emph{Regime A} (encoder saturation;
+direct/saturable signal), \emph{Regime B} (out-of-ontology, three
+failure mechanisms: label-space mismatch, no morphological projection,
+collapse-to-prior), and \emph{Regime C} (cross-term in label space) &
+Each gene assigned to one regime with empirical evidence
+(per-slide ablation, encoder swap, head replacement) \\
+RQ3 & Fuzzy Choquet MIL & 5-fold AUROC per gene; Shapley
+interaction analysis & Interpretable pairwise Shapley interactions;
+FC-MIL leads on $\geq$1 gene where Regime~C (cross-term) applies \\
+RQ4 & Six-level interpretability + fuzzy linguistic labels &
+Qualitative: attention + pattern overlay + SHAP + Choquet Shapley +
+ablation + fuzzy labels; LLM-prompt anti-hallucination check &
+Six layers instrumented end-to-end; LLM intensity terms always drawn
+from the deterministic fuzzy-label vocabulary \\
+RQ5 & All artefacts combined & Performance gap analysis vs literature at
+matched $N$ & At or above Saldanha et al.\ (2023, TCGA CV) and Tomita et al.\ (2022) on TP53 and EGFR \\
+RQ6 & Ontology KG layer (LCHAI v2.0) &
+  System demonstration: case graph rendering; provenance tags &
+  Case-specific KG with typed entities and provenance demonstrated \\
+RQ7 & DeepSearch pipeline (LCHAI v2.0) &
+  Batch run: count candidate relations with provenance pointers and
+  type-constraint validation &
+  $\geq$1 candidate relation with PMID + NCIt/MONDO type check
+  (formal expert validation deferred to future work) \\
+\hline
+\end{tabular}
+\end{table}
+
+%% FROM THESIS Section 1.4: Research Approach and Phase-to-Chapter Mapping
+% ============================================================
+\section{Research Approach and Phase-to-Chapter Mapping}
+\label{sec:intro:method}
+% ============================================================
+
+This book follows a \emph{fuzzy design science research} (FDSR) methodology, which extends the classical DSR framework of Hevner et~al.~\cite{hevner2004design} and Peffers et~al.~\cite{peffers2007dsrm} with concepts from computational intelligence and soft computing~\cite{meier2009fuzzy}. The FDSR cycle comprises the following eight phases, mapped to the chapters of this book.
+The process is not strictly linear: evaluation findings (Ch.~6) feed back into artefact redesign (Ch.~4), implementation experience (Ch.~5) informs design revisions (Ch.~4), and evaluation results (Ch.~6) refine the scope stated in Ch.~1.
+The complete mapping of research questions, chapters, contributions, and publications is shown in Section~\ref{sec:intro:visual_summary} (Figure~\ref{fig:thesis_visual_summary}).
+
+\begin{enumerate}
+    \item \textbf{Problem identification and motivation} (this chapter). The interpretability gap and data-scale barrier in mutation prediction are identified as the dual problem to be addressed.
+
+    \item \textbf{Objectives of a solution} (this chapter, \cref{sec:intro:rq}). Seven research questions operationalise the objectives: adaptive fuzzy loss (RQ1), pattern-informed MIL (RQ2), fuzzy aggregation (RQ3), clinically meaningful interpretability (RQ4), data scarcity (RQ5), ontology-grounded explanations (RQ6) and knowledge graph enrichment (RQ7).
+
+    \item \textbf{Theoretical foundations and use case definition} (\cref{book:luad}). The LUAD mutation prediction problem is formalised as the application domain (datasets, medical terminology, evaluation metrics), and the data-scarcity constraint is quantified; the theory of each artefact (fuzzy sets, angular margin losses, multiple-instance learning, Choquet integrals, self-supervised pathology encoders) is surveyed at the start of the chapter that introduces it.
+
+    \item \textbf{Artefact design, implementation and evaluation} (\cref{book:fuzzyarcloss,book:mil}). Each artefact is specified at the architectural level (mathematical formulation and design rationale), implemented (training protocol, Optuna hyperparameter optimisation) and evaluated in a single chapter: FuzzyArcLoss~V2 in \cref{book:fuzzyarcloss}; pattern-informed ABMIL and Fuzzy Choquet MIL in \cref{book:mil}, using stratified 5-fold cross-validation, paired $t$-tests, Cohen's $d$, ablation studies and comparison with published baselines.
+
+    \item \textbf{Interpretability demonstration} (\cref{book:interpretability}). The six-level interpretability framework is evaluated on representative TCGA-LUAD cases (pattern overlays, attention maps, SHAP, Choquet Shapley values, per-slide ablation).
+
+    \item \textbf{System instantiation} (\cref{book:lchai}). The multi-ontology knowledge graph, the explanation layer (RQ6, RQ7) and the LCHAI~v2.0 clinical prototype are described.
+
+    \item \textbf{Communication} (\cref{book:discussion,book:conclusions}). Findings are discussed in the context of the research questions, limitations are identified and an outlook for future work is provided.
+\end{enumerate}
+
+
+The DSR paradigm is appropriate for this book because the primary contributions are \emph{artefacts} (a loss function, a feature fusion architecture and an aggregation module) complemented by an ontology-grounded explanation layer and the LCHAI~v2.0 clinical prototype that instantiates all components into a functional system. The value of these artefacts is demonstrated through their evaluation on the LUAD use case, but the artefacts themselves are general-purpose computational intelligence contributions applicable beyond cancer research.
+
+%% FROM THESIS Section 3.8: Artefact Vision
+% ============================================================================
+\section{Artefact Vision}
+\label{sec:uc:artifact_vision}
+% ============================================================================
+
+Based on the clinical problem (Section~\ref{sec:uc:clinical_problem}),
+the available data (Section~\ref{sec:uc:datasets}), and the research
+questions (Section~\ref{sec:uc:clinical_questions}), this book
+envisions three computational artefacts and one integrative system.
+
+The three artefacts address RQ1--RQ5; the integrative system
+(LCHAI~v2.0) additionally addresses RQ6 (ontology-grounded explanations)
+and RQ7 (knowledge graph enrichment) through its explanation layer.
+
+\subsection{Vision for Artefact 1: FuzzyArcLoss V2}
+\label{sec:uc:artifact1}
+
+\textbf{What it does.}
+A 6-class tile classifier that, instead of forcing the same angular
+margin on every sample (as ArcFace does), modulates the margin per
+sample based on prediction confidence: gentle margins for tiles at
+morphologically ambiguous boundaries, strong margins for tiles whose
+class is unambiguous.
+
+\textbf{Why this use case needs it.}
+Histological pattern boundaries are inherently gradual (a tile at the
+acinar/papillary transition genuinely belongs to both) and the
+ANORAK training split (80/20, Table~\ref{tab:dataset_config_anorak})
+spans only $55$--$145$ tiles per class, with the minority classes
+(cribriform, micropapillary) at the lower bound of $55$.
+A fixed margin destabilises training on those minority boundaries;
+the per-sample fuzzy modulation is the design response.
+
+\textbf{Which RQ.}
+RQ1; the formal derivation, the membership coefficients
+$(a_H, b_H, a_L, b_L)$, the gradient analysis and the Optuna-tuned
+hyperparameters $(s, m, \tau)$ are reported in
+Chapter~\ref{book:fuzzyarcloss},
+Section~\ref{sec:meth:pattern_classifier}.
+
+
+\subsection{Vision for Artefact 2: Pattern-Informed ABMIL (PI-ABMIL)}
+\label{sec:uc:artifact2}
+
+\textbf{What it does.}
+A slide-level mutation predictor that fuses each tile's visual
+embedding $\mathbf{x}_i$ with the fuzzy pattern membership vector
+$\mathbf{p}_i$ produced by Artefact~1, then aggregates across tiles
+through gated-attention multiple-instance learning to predict, for
+each of six target genes, whether the slide's patient carries a
+non-silent somatic mutation.
+
+\textbf{Why this use case needs it.}
+The clinical signal of interest is gene-by-gene: some mutations leave
+a strong morphological footprint (e.g.~\textit{TP53}, \textit{EGFR}),
+others do not (e.g.~\textit{RBM10}).
+Injecting an explicit pattern channel alongside the embedding makes
+the morphological evidence available to the aggregator as a
+\emph{first-class feature} rather than something the encoder must
+rediscover from a 668-patient cohort.
+
+\textbf{Which RQ.}
+RQ2(i); the per-tile representation, the ABMIL architecture, the
+six experimental conditions $\{B1, B2, B3, \text{PI-ABMIL}, A,
+\text{FC-MIL}\}$ and the ablation logic are formalised in
+Chapter~\ref{book:mil},
+Section~\ref{sec:meth:mutation_prediction}.
+
+
+\subsection{Vision for Artefact 3: Fuzzy Choquet MIL (FC-MIL)}
+\label{sec:uc:artifact3}
+
+\textbf{What it does.}
+A second mutation predictor that replaces the concatenation+attention
+fusion of PI-ABMIL with a learned discrete Choquet integral over the
+six fuzzy pattern memberships, parameterised by a 2-additive fuzzy
+measure (Shapley values per pattern and pairwise interaction indices).
+Crucially, this aggregation operator is \emph{intrinsically
+interpretable}: its parameters \emph{are} the explanation, with no
+post-hoc attribution required.
+
+\textbf{Why this use case needs it.}
+Some morphology--genotype relationships are plausibly
+\emph{interaction-driven}: high-grade patterns
+(solid, micropapillary, cribriform) are each independently enriched
+in \textit{TP53}-mutant
+LUAD~\cite{ahn2022tp53highgrade,zhang2022micropaptp53},
+motivating the hypothesis that their pairwise co-presence on the
+same slide may carry additional discriminative information beyond
+the marginal contribution of either pattern alone, a testable
+interaction the Choquet integral can represent but a linear-additive
+head cannot (Table~\ref{tab:gene_unified}; empirical verdict in
+Chapters~\ref{book:mil} and~\ref{book:interpretability}, RQ3).
+Standard attention pools tiles, not pattern combinations.
+A Choquet integral over the pattern channel is the design response,
+and its 21 interpretable parameters are testable in their own right.
+
+\textbf{Which RQ.}
+RQ3; the formal definition of the 2-additive fuzzy measure, the
+Choquet integral and the rank-ordered decomposition are in
+Chapter~\ref{book:mil},
+Section~\ref{sec:meth:choquet_mil}.
+
+
+\subsection{Vision for the Integrative System: LCHAI Clinical Decision Support}
+\label{sec:uc:lchai}
+
+\textbf{What it does.}
+LCHAI (\emph{Lung Cancer Histologic Analysis with AI}) is a web-based clinical
+decision-support prototype that wraps the three artefacts and
+exposes them through a single interactive interface.
+On top of the artefact outputs it adds four user-facing capabilities:
+(i)~a six-level interpretability layer (attention maps, pattern
+overlays, SHAP decomposition, Choquet Shapley values, per-slide
+feature ablation, fuzzy linguistic labels);
+(ii)~a Conclusive/Inconclusive confidence label that translates
+gene-specific cross-validated AUROC into a single deployment-readiness
+verdict;
+(iii)~an ontology-grounded explanation layer that links each predicted
+mutation to a curated NCIt/MONDO knowledge graph with PMID provenance,
+periodically enriched from PubMed/Semantic Scholar/arXiv via a
+DeepSearch pipeline; and
+(iv)~an LLM explanation agent that generates clinician-readable
+narratives grounded in the case-specific subgraph and the fuzzy
+linguistic labels above.
+
+\textbf{Why this use case needs it.}
+The clinical promise of mutation prediction is conditional on its
+auditability.
+A pathologist looking at a numeric mutation probability has no way to
+judge whether the model attended to the correct morphology or invented
+a justification; LCHAI is the substrate that makes the judgement
+possible by surfacing all six interpretability levels alongside the
+predictions.
+
+\textbf{Which RQs.}
+RQ4 (six-level interpretability instrumented end-to-end and
+fuzzy-label anti-hallucination), RQ6 (ontology-grounded explanations
+with NCIt/MONDO IRIs and PMID provenance) and RQ7 (DeepSearch
+enrichment with type-constraint validation).
+The formal design of the interpretability framework, the
+fuzzy-linguistic-label vocabulary and the three-layer ontology stack
+are in Section~\ref{sec:meth:interpretability}
+(Chapter~\ref{book:interpretability}) and
+Section~\ref{sec:meth:ontology_method} (Chapter~\ref{book:lchai});
+the prototype itself is documented in
+Chapter~\ref{book:lchai}.
+
+Figure~\ref{fig:lchai_v12_pipeline} illustrates the output and
+explanation layers of LCHAI~v2.0.
+
+\begin{figure}[!tp]
+  \centering
+  \includegraphics[width=\textwidth]{chapters/figures/lchai_v12_pipeline_new.png}
+  \caption[LCHAI v2.0 output and explanation layers]{%
+      LCHAI~v2.0 output and explanation layers, applied to the outputs
+      of the three computational artefacts
+      (see Figure~\ref{fig:artifact_pipeline_concept} for the upstream
+      data flow).
+      \emph{Left column (Interpretability, Stage~3):}
+      Six levels following the canonical numbering of
+      Chapter~\ref{book:interpretability},
+      Section~\ref{sec:meth:interpretability}:
+      (1)~spatial attention map, (2)~pattern attribution,
+      (3)~SHAP decomposition, (4)~Choquet Shapley values (FC-MIL only),
+      (5)~per-slide feature-channel ablation, and (6)~fuzzy linguistic
+      labels injected into LLM explanations as anti-hallucination
+      guardrails.
+      All predictions carry a Conclusive/Inconclusive label.
+      \emph{Right column (Clinical Output):}
+      Ontology-grounded explanation with numbered PubMed citations,
+      confidence-labelled mutation report, attention and pattern
+      visualisation with interactive hover, and fuzzy-label-controlled
+      LLM narrative (dual anti-hallucination).
+      \emph{Top (Explanation layer, Stage~4, RQ6--RQ7):}
+      DeepSearch pipeline (dashed arrow) periodically enriches the
+      knowledge graph; edge store queries retrieve the chain from
+      pattern to gene to treatment.}
+  \label{fig:lchai_v12_pipeline}
+\end{figure}
+
+\textbf{Evaluation:}
+LCHAI is evaluated as a system demonstration (DSR ``demonstration''
+activity) rather than through a formal clinical trial.
+The demonstration is conducted on representative TCGA-LUAD slides
+using trained checkpoints from the benchmark run, using the LCHAI~v2.0 system.
+Worked examples are presented in Section~\ref{sec:eval:lchai}.
+
+
+\subsection{Artefact Pipeline at a Glance}
+\label{sec:uc:artifact_pipeline}
+
+Figure~\ref{fig:artifact_pipeline_concept} illustrates the data flow
+through the three artefacts, from raw WSI to slide-level mutation
+predictions.
+
+\textbf{Stage~1 (Preprocessing and Pattern Classification).}
+Each WSI is partitioned into 5{,}000--80{,}000 tiles at $20\times$
+magnification.
+Tiles are passed through the CTransPath encoder (frozen after
+fine-tuning) to produce 512-dimensional embeddings $\mathbf{x}_i$.
+Artefact~1 (FuzzyArcLoss~V2 pattern classifier) generates a
+6-dimensional fuzzy pattern probability vector
+$\mathbf{p}_i \in \Delta^5$ for each tile, representing its degree of
+membership in the six LUAD growth patterns.
+
+\textbf{Stage~2 (Feature Fusion).}
+The embedding and pattern probability vectors are concatenated to form
+an enriched 518-dimensional tile representation:
+$\mathbf{h}_i = [\mathbf{x}_i \,\|\, \mathbf{p}_i] \in
+\mathbb{R}^{518}$.
+
+\textbf{Stage~3 (Mutation Prediction).}
+Two alternative aggregation architectures produce slide-level
+mutation predictions, both operating on the same
+$(\mathbf{x}_i, \mathbf{p}_i)$ inputs.
+\emph{Artefact~2 (Pattern-Informed ABMIL)} applies gated attention
+over the concatenated 518-d enriched representations $\mathbf{h}_i$.
+\emph{Artefact~3 (Fuzzy Choquet MIL)} adopts a \emph{dual-pathway}
+architecture: an ABMIL branch on the 512-d embeddings $\mathbf{x}_i$
+runs in parallel with a learned Choquet integral over the 6-d
+pattern memberships $\mathbf{p}_i$, and the two branch outputs are
+merged before the final classification head
+(Chapter~\ref{book:mil},
+Section~\ref{sec:meth:choquet_mil}).
+Both pathways feed into the LCHAI~v2.0 clinical decision-support
+prototype (Section~\ref{sec:uc:lchai}).
+
+\begin{figure}[!tp]
+    \centering
+    \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{chapters/figures/artifact_pipeline.png}
+    \caption[Conceptual pipeline linking the three computational
+    artefacts]{%
+        Conceptual data-flow pipeline linking the three computational
+        artefacts.
+        \emph{Solid arrows}: primary data flow from WSI through
+        CTransPath embeddings, FuzzyArcLoss~V2 pattern probabilities,
+        and feature concatenation to PI-ABMIL
+        (Artefact~2, ours).
+        \emph{Dashed arrow}: FC-MIL (Artefact~3, ours) receives the
+        6-d pattern probability vectors $\mathbf{p}_i$ directly.
+        In the implemented architecture, FC-MIL also receives the
+        512-d embeddings through a shared encoder--attention pathway
+        (solid arrow); the Choquet integral operates on the 6-d pattern
+        vectors in a parallel branch, and both outputs are merged before
+        classification.
+        The preprocessing stage (grey box) is shared by all downstream
+        conditions.
+        The six pattern classes are: lepidic, acinar, papillary,
+        micropapillary, solid, and cribriform.
+        The LCHAI~v2.0 prototype (bottom) integrates both artefact
+        outputs with a six-level interpretability framework, an ontology
+        explanation layer, and Conclusive/Inconclusive confidence
+        labels (Figure~\ref{fig:lchai_v12_pipeline}).}
+    \label{fig:artifact_pipeline_concept}
+\end{figure}
+
+%% FROM THESIS Section 2.11: Design Science as the Overarching Research Paradigm
+% ============================================================================
+\section{Design Science as the Overarching Research Paradigm}
+\label{sec:bg:dsr}
+% ============================================================================
+
+Design Science Research (DSR) is a research paradigm that creates and evaluates IT artifacts intended to solve identified organisational or domain problems~\cite{hevner2004design,peffers2007dsrm}.
+Unlike behavioural science, which seeks to explain phenomena, DSR aims to extend the boundaries of human and organisational capabilities by creating new and innovative artifacts.
+This book follows the DSR framework as its overarching methodology.
+
+\subsection{Guidelines and Process Model}
+\label{sec:bg:dsr:framework}
+
+Hevner~et~al.~\cite{hevner2004design} established seven guidelines for DSR:
+\begin{enumerate}
+    \item \textit{Design as an Artifact}: produce a viable artifact (construct, model, method, or instantiation).
+    \item \textit{Problem Relevance}: address an important and unsolved problem.
+    \item \textit{Design Evaluation}: demonstrate the artifact's utility through rigorous evaluation.
+    \item \textit{Research Contributions}: provide clear and verifiable contributions.
+    \item \textit{Research Rigour}: apply rigorous methods in construction and evaluation.
+    \item \textit{Design as a Search Process}: iterate through the design space.
+    \item \textit{Communication of Research}: present results to both technical and management audiences.
+\end{enumerate}
+
+Peffers~et~al.~\cite{peffers2007dsrm} operationalised these guidelines into the Design Science Research Methodology (DSRM), consisting of six activities: problem identification and motivation, definition of objectives, design and development, demonstration, evaluation, and communication.
+
+\subsection{Fuzzy Extension of Design Science}
+\label{sec:bg:fuzzy_dsr}
+
+Meier~et~al.~\cite{meier2009fuzzy} proposed an extension of DSR that integrates fuzzy logic as both a design principle and an evaluation criterion.
+In Fuzzy DSR, the artifacts are specifically designed around computational intelligence paradigms (fuzzy inference systems, fuzzy classification, and fuzzy aggregation) and their evaluation includes an assessment of how the fuzzy components contribute to the artifact's utility beyond what crisp alternatives provide.
+
+This book adheres to Fuzzy DSR by designing three primary artifacts:
+\begin{enumerate}
+    \item \textbf{FuzzyArcLoss V2}: a fuzzy angular margin loss function for histological pattern classification (conceptual framework and implementation).
+    \item \textbf{Pattern-Informed ABMIL}: a MIL architecture that fuses CTransPath embeddings with fuzzy pattern memberships for mutation prediction (implementation and evaluation).
+    \item \textbf{Fuzzy Choquet MIL}: an alternative aggregation using the Choquet integral over fuzzy pattern memberships (implementation and evaluation).
+\end{enumerate}
+
+Each artifact is evaluated against non-fuzzy baselines (standard ArcFace, standard ABMIL) to isolate the contribution of the fuzzy components, following the comparative evaluation principle of DSR.
+
+\subsection{Mapping the Paradigm onto the Book Chapters}
+\label{sec:bg:dsr:application}
+
+Table~\ref{tab:dsr_mapping} maps the DSR activities to the chapters of this book.
+
+% ============================================================================
+% DSR mapping table
+% Requires: \usepackage{xltabular}, \usepackage{booktabs}
+% ============================================================================
+
+\begin{xltabular}{\textwidth}{@{}
+  >{\raggedright\arraybackslash}p{0.17\textwidth}
+  >{\raggedright\arraybackslash}p{0.33\textwidth}
+  >{\raggedright\arraybackslash}X
+@{}}
+\caption{Mapping of Design Science Research guidelines to this book
+(LCHAI~v2.0).}
+\label{tab:dsr_mapping}\\
+\toprule
+\textbf{Guideline} & \textbf{Description} &
+\textbf{Implementation in this book} \\
+\midrule
+\endfirsthead
+\multicolumn{3}{l}{\small\emph{Table~\thetable\ (continued).}}\\
+\toprule
+\textbf{Guideline} & \textbf{Description} &
+\textbf{Implementation in this book} \\
+\midrule
+\endhead
+\midrule
+\multicolumn{3}{r}{\small\emph{Continued on next page.}}\\
+\endfoot
+\bottomrule
+\endlastfoot
+
+1. Design as an artefact &
+Design science research must produce a viable artefact in the form of a
+construct, model, method, or instantiation. &
+The book produces three computational artefacts:
+(i)~\textbf{FuzzyArcLoss~V2}, ambiguity-aware morphological representation
+learning for patch-level pattern recognition;
+(ii)~\textbf{Pattern-Informed ABMIL}, aggregation of patch embeddings and
+fuzzy pattern probabilities into slide-level mutation predictions with
+multi-level interpretability;
+(iii)~\textbf{Fuzzy Choquet MIL}, interaction-aware aggregation via a
+learned 2-additive fuzzy measure with intrinsic Shapley values.
+These are complemented by a merged NCIt+MONDO \textbf{ontology
+explanation layer} (RQ6, RQ7) and the \textbf{LCHAI~v2.0} clinical
+prototype, which serves as the DSR \emph{instantiation} that integrates
+all components into a functional system. \\[4pt]
+
+2. Problem relevance &
+The objective is to develop technology-based solutions to important and
+relevant problems. &
+The clinical problem is the gap between routine H\&E morphology assessment
+and actionable molecular profiling (NGS) under real-world data scarcity
+and interpretability requirements.
+The pipeline targets \emph{interpretable} decision support
+(in the sense of Section~\ref{sec:bg:xai:definitions}), a
+multi-level inspection layer over pattern-informed mutation
+predictions, complemented by an \emph{explainability} layer of
+knowledge-graph--grounded natural-language rationales, for the
+$\sim$668 publicly available LUAD patients, two orders of magnitude
+below proprietary SOTA datasets. \\[4pt]
+
+3. Design evaluation &
+The utility, quality, and efficacy of the artefact must be rigorously
+demonstrated. &
+Evaluation proceeds at five levels:
+(i)~quantitative ablation of 18 loss functions on pattern classification
+(15-run macro-F1, paired $t$-tests, Cohen's~$d$);
+(ii)~mutation prediction on TCGA-LUAD (5-fold patient-stratified AUROC
+for 6 genes, 6 conditions, 180 models), with a cohort-level
+Conclusive/Inconclusive reliability flag derived from the held-out
+AUROC (Hosmer--Lemeshow threshold $\geq 0.70$);
+(iii)~per-slide six-level interpretability analysis on representative
+TCGA cases with trained checkpoints (ABMIL attention maps, pattern
+overlays, post-hoc SHAP decomposition, intrinsic Choquet Shapley
+values, per-slide feature channel ablation, fuzzy linguistic labels);
+(iv)~system-level demonstration of LCHAI~v2.0 showing end-to-end
+operation from WSI upload to knowledge graph explanation (RQ6, RQ7);
+and (v)~explainability of the LLM--KG agent, claimed only as a
+\emph{system capability}, with formal evaluation deferred to future
+work (Section~\ref{sec:bg:xai:definitions}). \\[4pt]
+
+4. Research contributions &
+Contributions in the areas of the artefact, design foundations, and
+design methodologies. &
+(i)~\textbf{FuzzyArcLoss~V2} (Artifact~1): per-sample adaptive margin
+via piecewise fuzzy membership, shown to benefit minority morphological
+classes under data scarcity;
+(ii)~\textbf{Pattern-Informed ABMIL} (Artifact~2): first injection of
+fuzzy pattern probabilities into attention MIL for mutation prediction
+with six-level interpretability;
+(iii)~\textbf{Fuzzy Choquet MIL} (Artifact~3): hybrid dual-pathway
+architecture ($\sim$266{,}000 total parameters) with a 21-parameter
+interpretable fuzzy measure providing intrinsic Shapley values and
+interaction indices;
+(iv)~\textbf{Ontology explanation layer}: three-tier knowledge graph
+grounding mutations in NCIt+MONDO with PMID provenance (RQ6, RQ7);
+(v)~\textbf{Analytical contribution}: an empirical taxonomy of
+H\&E-mutation signal location across the six TCGA-LUAD targets,
+classifying each gene under one of three failure modes when the
+ANORAK 6-pattern softmax is the only morphological prior:
+\emph{label-space mismatch}~\cite{lipton2018labelshift} (the
+discriminative signal lies outside the pattern vocabulary, in the
+tumour microenvironment; STK11), \emph{no
+morphological projection} (no H\&E correlate of an upstream
+biochemical pathway; KEAP1), and \emph{collapse-to-prior}~\cite{bowman2016posteriorcollapse}
+(signal too weak to lift the model off prevalence; RBM10), with
+TP53 and EGFR in the encoder-saturated regime and KRAS in the
+constructive cross-term regime; the book-specific contribution is the empirical assignment
+of genes to mechanisms, not the names themselves;
+(vi)~\textbf{LCHAI~v2.0}: integrative clinical prototype with unified
+Analysis tab, fuzzy linguistic labels (anti-hallucination), active
+learning, and four-level fuzzy coherence (training, representation,
+aggregation, interpretation). \\[4pt]
+
+5. Research rigour &
+Rigorous methods in both construction and evaluation. &
+Rigour is ensured through: explicit dataset construction (Zenodo ANORAK
+for morphology; TCGA-LUAD with barcode-based MAF linkage for mutations);
+deterministic TCGA barcode linking; reproducible protocols (fixed seeds,
+patient-level stratified K-fold, checkpointing); appropriate metrics
+under imbalance (AUROC, macro-F1); transparent post-hoc interpretability
+(SHAP); and an ontology layer that grounds explanations without
+contaminating model training. \\[4pt]
+
+6. Design as a search process &
+Search for an effective artefact utilising available means to reach
+desired ends. &
+Artefact construction follows an explicit search over: 18 loss function
+variants (ArcFace family, adaptive margins, FuzzyArcLoss variants
+V1/V2/V2.5/V3); 6 experimental conditions (XGBoost, ABMIL-emb, ABMIL-pat,
+PI-ABMIL (ours), one-hot ablation, FC-MIL (ours)); backbone encoders
+(CTransPath, with extension paths to UNI/UNI2-h); and hyperparameters
+via Optuna Bayesian search (50 trials).
+Design choices are justified by ablation evidence and by constraints of
+the clinical problem: morphological overlap, label noise, and the need
+for aggregation-consistent, interpretable representations. \\[4pt]
+
+7. Communication of research &
+Effective presentation to both technology-oriented and management-oriented
+audiences. &
+Communication is achieved through:
+(i)~the methodological and experimental documentation of this book;
+(ii)~evaluation chapter figures (bar charts, heatmaps, attention maps)
+interpretable to technical readers;
+(iii)~the LCHAI~v2.0 interface that translates outputs into
+clinician-facing explanations with fuzzy linguistic labels and
+PubMed-cited LLM narratives grounded in a biomedical knowledge graph
+(the morphology, mutation and treatment pathway); and
+(iv)~three peer-reviewed publications~\cite{lima2020skin,lima2025fuzzy,
+lima2025enhancing} and a public code
+repository~\cite{lchai_repo}. \\
+
+\end{xltabular}
+
+%% FROM THESIS Section 1.5: Visual Summary of the Thesis
+% ============================================================
+\section{Visual Summary of the Book}
+\label{sec:intro:visual_summary}
+% ============================================================
+
+Figure~\ref{fig:thesis_visual_summary} provides a visual overview of
+the book, mapping the seven research questions to the chapters where
+they are addressed, the six contributions that result, and the three
+prior publications by the author that serve as foundations for the
+artefacts.
+
+\begin{figure}[!tbp]
+\centering
+\includegraphics[width=\textwidth]{chapters/figures/thesis_visual_summary.png}
+\caption[Visual summary of the book]{%
+    Visual summary of the book.
+    \textbf{Left}: Seven research questions (RQ1--RQ7) framed from a
+    computer science perspective.
+    \textbf{Centre}: The chapters where each RQ is addressed.
+    \textbf{Right-centre}: Six contributions produced by the book.
+    \textbf{Far right}: Three prior publications by the author, each
+    extended in this work.
+    Solid arrows indicate the primary mapping between questions,
+    chapters, contributions, and publications; dashed arrows mark
+    secondary anchorings that span more than one chapter.}
+\label{fig:thesis_visual_summary}
+\end{figure}
+
+%% FROM THESIS Section 1.7: Relation to the Author's Prior Publications
+\section{Relation to the Author's Prior Publications}
+\label{sec:continuation_prior_work}
+
+The research findings presented in this book have been articulated in
+the following peer-reviewed publications by the author.
+Each publication contributes a foundational component to the
+LCHAI~v2.0 artefact developed in this book.
+
+\subsection*{Journal Publication}
+
+\begin{quote}
+\textbf{Servio F.\ Lima}, Edy Portmann, and Luis Ter\'{a}n.
+\emph{FuzzyArcLoss: Dynamic margin adjustment for robust recognition
+across domains.}
+Expert Systems with Applications, 281:127477, 2025.
+DOI: \url{https://doi.org/10.1016/j.eswa.2025.127477}
+\end{quote}
+
+\begin{itemize}
+    \item \textbf{Quality indicators:} Journal H-Index: 214.
+    Impact Factor: 7.5 (2024). CiteScore: 13.8.
+    Ranked Q1 in Computer Science Applications (12/232, 95th percentile)
+    and Q1 in Engineering (11/305, 96th percentile) on SCImago.
+    \item \textbf{Core contribution:} FuzzyArcLoss, a dynamic,
+    sample-wise angular margin modulation mechanism for robust
+    recognition under intra-class ambiguity across multiple domains.
+    \item \textbf{Extension in this book:} FuzzyArcLoss~V2 with
+    piecewise membership function, Optuna-based hyperparameter
+    optimisation, and 4-channel mask input; applied to 6-class LUAD
+    histological pattern classification (Artefact~1,
+    Chapter~\ref{book:fuzzyarcloss}).
+\end{itemize}
+
+\subsection*{Conference Publications}
+
+\begin{quote}
+\textbf{Servio F.\ Lima}, Edy Portmann, and Luis Ter\'{a}n.
+\emph{A proposal for an explainable fuzzy-based deep learning system
+for skin cancer prediction.}
+In 2020 7th International Conference on eDemocracy \& eGovernment
+(ICEDEG), pages 29--35. IEEE, 2020.
+DOI: \url{https://doi.org/10.1109/ICEDEG48599.2020.9096799}
+\end{quote}
+
+\begin{itemize}
+    \item \textbf{Quality indicators:} IEEE indexed.
+    ICEDEG is an international conference on digital government and
+    e-democracy with proceedings indexed by IEEE Xplore, Scopus,
+    and Web of Science.
+    \item \textbf{Core contribution:} Established the design logic of
+    combining fuzzy supervision with post-hoc explanation as
+    first-class requirements for clinical AI artefacts.
+    \item \textbf{Extension in this book:} Re-instantiated from skin
+    to lung pathology; dual interpretability framework (spatial
+    attention maps + pattern attribution); Choquet integral as intrinsic
+    explainer with Shapley values (Artefacts~2 and~3).
+\end{itemize}
+
+\begin{quote}
+\textbf{Servio F.\ Lima}, Edy Portmann, and Luis Ter\'{a}n.
+\emph{Enhancing cancer ontology-based query retrieval with transformer
+models and adaptive angular loss functions.}
+In 2025 12th International Conference on eDemocracy \& eGovernment
+(ICEDEG). IEEE, 2025.
+DOI: \url{https://doi.org/10.1109/ICEDEG65568.2025.11081564}
+\end{quote}
+
+\begin{itemize}
+    \item \textbf{Quality indicators:} IEEE indexed.
+    Proceedings indexed by IEEE Xplore, Scopus, and Web of Science.
+    \item \textbf{Core contribution:} Combined transformer
+    representations with adaptive angular-margin objectives for cancer
+    ontology-grounded retrieval, demonstrating that geometry-shaping
+    losses improve alignment between visual representations and
+    structured biomedical knowledge.
+    \item \textbf{Extension in this book:} Extended from retrieval
+    to mutation prediction; knowledge graph links predicted mutations
+    to therapeutic targets with PMID provenance tags
+    (RQ6, RQ7, Chapter~\ref{book:lchai}).
+\end{itemize}
+
+Together, these three publications form a research trajectory from
+domain-general fuzzy representation learning, through explainable
+clinical AI design, to the integrated LCHAI~v2.0 prototype.
+Table~\ref{tab:prior_work_extensions} summarises the extensions.
+The artefact and all experimental scripts are publicly available at
+\url{https://github.com/slima2/lchai}~\cite{lchai_repo}.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Prior publications by the author and their extensions in this
+book.}
+\label{tab:prior_work_extensions}
+\begin{tabular}{p{3.10cm} p{2.85cm} p{4.49cm}}
+\hline
+\textbf{Prior work} & \textbf{Core contribution} &
+\textbf{Extension in this book} \\
+\hline
+Lima et al.\ (2025) ESWA~\cite{lima2025fuzzy} &
+  FuzzyArcLoss: dynamic margin modulation &
+  V2 with piecewise membership, 4-channel mask, Optuna search;
+  applied to 6-class LUAD pattern classification \\
+Lima et al.\ (2020) IEEE~\cite{lima2020skin} &
+  Explainable fuzzy DL for skin cancer &
+  Re-instantiated for LUAD; dual interpretability (attention + pattern
+  overlay); Choquet integral as intrinsic explainer \\
+Lima et al.\ (2025) IEEE~\cite{lima2025enhancing} &
+  Ontology-based retrieval with angular loss &
+  Extended to mutation prediction; knowledge graph links mutations to
+  pathways and treatments with provenance tags (RQ6, RQ7) \\
+\hline
+\end{tabular}
+\end{table}
+% ============================================================
+
+% ============================================================
+
+%% NEW FOR THE BOOK (replaces thesis Section 1.8 "Organisation of the Chapters")
+\section{Structure of the Book}
+\label{sec:book:structure}
+
+The book is organised in three parts. Part~I sets out the problem.
+After this introduction, Chapter~\ref{book:luad} presents lung
+adenocarcinoma, its six histological growth patterns and their links to
+driver mutations, the public cohorts, the data pipeline and the
+evaluation protocol shared by all experiments.
+
+\begin{figure}[!tp]
+    \centering
+    \includegraphics[width=\textwidth]{chapters/figures/implementation_pipeline.png}
+    \caption[Implementation pipeline]{%
+        The three-stage implementation pipeline.
+        \textbf{Stage~1} (blue) acquires 687 TCGA-LUAD whole-slide
+        images and mutation labels from the GDC, performs tissue
+        detection, tiling ($\sim$17 million tiles), and data
+        verification (687$\times$6 label matrix, no missing values);
+        505 of these slides, one per patient, form the mutation
+        benchmark cohort.
+        \textbf{Stage~2} (amber) fine-tunes CTransPath with
+        FuzzyArcLoss~V2 (Optuna: $s{=}46.1$, $m{=}0.518$,
+        $\tau{=}0.448$) on the Zenodo dataset (637 tiles, 6 classes),
+        screens 18 losses in a single run and benchmarks the five
+        selected ones with 15 runs each, and extracts 512-d
+        embeddings $+$ 6-d pattern probabilities across
+        6$\times$H100 GPUs ($\sim$3--4\,h; 38.6\,GB of float32 embeddings).
+        \textbf{Stage~3} (red) trains 180 models (6 conditions $\times$
+        6 genes $\times$ 5 folds) across six
+        experimental conditions, including the floor baseline B1
+        (XGBoost, 7-d) and ceiling baseline B2 (ABMIL embeddings,
+        512-d), and evaluates with 5-fold patient-stratified CV,
+        AUROC, AUPRC, SHAP decomposition, and Choquet Shapley values.
+        \textbf{LCHAI~v2.0} (purple) integrates all outputs into a
+        clinical prototype with six-level interpretability (attention
+        maps, pattern overlay, SHAP, Choquet Shapley, per-slide
+        ablation, fuzzy linguistic labels), a knowledge graph with
+        PubMed citations, confidence labels, active learning, and
+        LLM-generated explanations.}
+    \label{fig:implementation_pipeline}
+\end{figure}
+
+Figure~\ref{fig:implementation_pipeline} summarises the end-to-end pipeline. Part~II presents the three artefacts and the system that integrates
+them, one chapter each, so that every chapter contains its own
+background, design, implementation and evidence.
+Chapter~\ref{book:fuzzyarcloss} introduces FuzzyArcLoss~V2, the fuzzy
+angular-margin loss that learns the growth patterns.
+Chapter~\ref{book:mil} turns tile-level pattern knowledge into
+slide-level mutation predictions with Pattern-Informed ABMIL and Fuzzy
+Choquet MIL. Chapter~\ref{book:interpretability} uses a six-level
+interpretability stack to locate where the morphological signal for
+each gene lives. Chapter~\ref{book:lchai} describes the LCHAI system and
+its knowledge-graph-grounded explanation layer.
+
+Part~III draws the results together. Chapter~\ref{book:discussion}
+interprets them through three regimes of translatability (encoder
+saturation, out-of-ontology signal and cross-term in label space) and
+discusses the limitations. Chapter~\ref{book:conclusions} summarises the
+findings and outlines future research.
+Appendix~\ref{app:reproducibility} documents the computational setup,
+reproducibility measures and hyperparameters, and a glossary of medical
+and technical terms closes the book.
+
+Readers mainly interested in fuzzy methods may go directly from
+Chapter~\ref{book:luad} to Chapters~\ref{book:fuzzyarcloss}
+and~\ref{book:mil}; readers with a clinical focus may read
+Chapters~\ref{book:luad}, \ref{book:interpretability}, \ref{book:lchai}
+and~\ref{book:discussion}.
+
+% ---------- chapter references (chapterbib) ----------
+\bibliographystyle{spbasic}
+\bibliography{references}

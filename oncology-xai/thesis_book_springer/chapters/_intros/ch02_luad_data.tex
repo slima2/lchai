@@ -1,0 +1,26 @@
+\abstract{This chapter introduces the application domain and the data on
+which every later chapter builds. It explains how whole-slide images are
+acquired and tiled, why lung adenocarcinoma is a demanding test case, how
+its six histological growth patterns relate to the driver mutations
+\textit{TP53}, \textit{EGFR}, \textit{KRAS}, \textit{STK11},
+\textit{KEAP1} and \textit{RBM10}, and why fewer than 700 public slides
+make the problem one of data scarcity. It then describes the datasets,
+the preprocessing and feature-extraction pipeline, the experimental
+design with six conditions and six genes, and the validation protocol,
+metrics and statistical tests used throughout the book.}
+
+The chapter moves from the clinical problem to the computational
+setting. Sections~\ref{sec:bg:digital_pathology}--\ref{sec:uc:data_scarcity}
+present digital pathology, the disease, its growth patterns, its
+molecular landscape and the available cohorts.
+Sections~\ref{sec:impl:data}--\ref{sec:impl:ethical} describe how the
+slides are turned into tile embeddings and under which ethical
+conditions the data are used. Sections~\ref{sec:uc:experimental_design}--\ref{sec:meth:evaluation_protocol}
+fix the experimental design and evaluation protocol that
+Chapters~\ref{book:fuzzyarcloss}--\ref{book:interpretability} share.
+
+% BOOK-TODO: longest chapter together with Chapter 5 (~15,000 words).
+% Candidates for condensing: the two overlapping LUAD overviews
+% (computational perspective / clinical problem), dataset tables that can
+% move to Appendix A, and the textbook material on metrics, which can be
+% reduced to a table with literature in endnotes.

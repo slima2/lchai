@@ -1,0 +1,24 @@
+\abstract{A whole-slide image carries a single mutation label for
+thousands of tiles. This chapter addresses this multiple-instance
+learning problem with two artefacts. Pattern-Informed ABMIL concatenates
+each tile embedding with the fuzzy pattern probabilities of
+Chapter~\ref{book:fuzzyarcloss} before gated-attention aggregation. Fuzzy
+Choquet MIL replaces additive attention with a learned 2-additive Choquet
+integral whose Shapley values and pairwise interaction indices capture
+how morphological categories reinforce or cancel each other. Evaluated on
+TCGA-LUAD with patient-stratified five-fold cross-validation for six
+driver genes, the benefit of pattern knowledge proves gene- and
+aggregator-conditional, which motivates the three-regime analysis of
+Chapter~\ref{book:discussion}.}
+
+Sections~\ref{sec:bg:mil}--\ref{sec:bg:related} introduce
+multiple-instance learning, the Choquet integral as an aggregation
+operator and the related work on mutation prediction from histopathology.
+Sections~\ref{sec:meth:mutation_prediction}--\ref{sec:impl:choquet}
+describe the design and implementation of both artefacts, and
+Sections~\ref{sec:eval:mutation}--\ref{sec:eval:literature} report the
+results and compare them with the published literature.
+
+% BOOK-TODO: "Related Work" can be shortened and partly moved to
+% endnotes (Springer guide). Merge design and implementation subsections
+% of each artefact.

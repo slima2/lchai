@@ -1,0 +1,21 @@
+# LaTeX build artefacts (regenerate with latexmk / _tools/build_pdf.py)
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.idx
+*.ilg
+*.ind
+*.synctex.gz
+book.pdf
+__pycache__/
+
+# private: signatures and personal data (kept only locally)
+frontmatter/signature.png
+frontmatter/imprimatur_signed.pdf

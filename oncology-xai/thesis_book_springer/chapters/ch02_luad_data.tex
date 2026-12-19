@@ -1,0 +1,2448 @@
+% Book chapter generated from thesis sections: 2.1, 2.2, 3.1, 3.2, 3.3, 3.4, 3.5, 5.2, 4.1, 2.3, 5.9, 3.9, 2.10, 4.7
+% Origin of each section is marked with a  %% FROM THESIS  comment.
+\chapter{Lung Adenocarcinoma, Whole-Slide Images and the Data-Scarcity Problem}
+\label{book:luad}
+\label{ch:usecase}% alias kept for cross-references from moved text
+\label{ch:background}% alias kept for cross-references from moved text
+\input{chapters/_intros/ch02_luad_data}
+
+%% FROM THESIS Section 2.1: Digital Pathology and Whole-Slide Imaging
+% ============================================================================
+\section{Digital Pathology and Whole-Slide Imaging}
+\label{sec:bg:digital_pathology}
+% ============================================================================
+
+Digital pathology refers to the acquisition, management, and interpretation of histological specimens by means of digital imaging technology~\cite{pantanowitz2011digital,farahani2015whole}.
+In conventional histopathology, a tissue specimen is fixed, embedded in paraffin, sectioned into thin slices (typically 3--5~$\mu$m), and stained with haematoxylin and eosin (H\&E) before a pathologist examines it under a light microscope.
+Digital pathology replaces the microscope with a high-resolution scanner that captures the entire glass slide at magnifications up to $40\times$, producing what is known as a \emph{whole-slide image} (WSI).
+
+A single WSI may contain upwards of $10^{10}$ pixels, with file sizes routinely exceeding 1~GB in formats such as Aperio SVS or generic TIFF~\cite{janowczyk2016deep}.
+Due to these dimensions, WSIs are stored in a pyramidal, multi-resolution structure that permits efficient access at different zoom levels.
+At the highest resolution (typically $0.25\,\mu\text{m/pixel}$ at $40\times$), individual cells, their internal structures, and the connective tissue between them are discernible.
+At lower magnifications ($10\times$, $5\times$), the overall tissue organisation (whether cells form gland-like tubes, finger-like projections, or dense solid sheets) becomes the dominant visual feature.
+
+From a computational perspective, the gigapixel scale of WSIs precludes direct input into standard deep learning architectures whose memory requirements scale with image resolution.
+The prevalent strategy is to partition each WSI into non-overlapping \emph{tiles} (also called patches) of fixed size, commonly $224 \times 224$ or $256 \times 256$ pixels at $20\times$ magnification~\cite{lu2021data,chen2024uni}.
+Each tile is then processed independently by a feature extractor, and the resulting collection of tile-level representations is aggregated into a slide-level prediction through a pooling or attention mechanism.
+This paradigm (tile extraction, feature encoding, and aggregation) forms the backbone of nearly all modern computational pathology pipelines and is central to the architecture developed in this book.
+
+%% FROM THESIS Section 2.2: Lung Adenocarcinoma: A Computational Perspective
+% ============================================================================
+\section{Lung Adenocarcinoma: A Computational Perspective}
+\label{sec:bg:luad}
+% ============================================================================
+
+Lung adenocarcinoma (LUAD) is the most common histological subtype of non-small-cell lung cancer, accounting for approximately 40\% of all lung malignancies~\cite{who2021thoracic}.
+Computationally, LUAD defines a structured multi-class classification problem at the tile level (six histological growth patterns recognised by the WHO) and a binary prediction problem at the slide level (somatic mutation status per gene).
+
+A critical characteristic of LUAD is \emph{intra-tumoral heterogeneity}: most tumours exhibit a mixture of two or more patterns within the same slide~\cite{warth2012interobserver}.
+This heterogeneity has two computational consequences.
+First, tile-level classification must cope with continuous morphological transitions between patterns rather than clean boundaries, the primary motivation for FuzzyArcLoss~V2's adaptive margin mechanism (Chapter~\ref{ch:methodology}).
+Second, slide-level mutation prediction must aggregate information from a heterogeneous collection of tiles, each potentially representing a different pattern, the motivation for the Fuzzy Choquet integral's capacity to model interactions between co-occurring patterns (Artifact~3).
+
+The detailed clinical descriptions of the six histological patterns, their morphological features, grading significance, molecular correlates, and treatment implications are presented later in this chapter (Sections~\ref{sec:uc:luad_histology}--\ref{sec:uc:gene_walkthrough}).
+
+%% FROM THESIS Section 3.1: The Clinical Problem
+% ============================================================================
+\section{The Clinical Problem}
+\label{sec:uc:clinical_problem}
+% ============================================================================
+
+\paragraph{Problem statement.}
+The prediction task addressed in this book is a multi-label binary
+classification problem with bag-level supervision.
+\textbf{Input}: one whole-slide image (WSI) per patient, a
+gigapixel H\&E-stained tissue scan ($\sim 10^9$--$10^{10}$ pixels)
+that the preprocessing pipeline partitions into
+$N_s \in [\,5\,000,\, 80\,000\,]$ non-overlapping
+$224 \times 224$ RGB tiles at $20\times$ magnification.
+\textbf{Output}: a six-dimensional binary label vector
+$\mathbf{y}_s \in \{0,1\}^6$, one bit per target gene
+$g \in \mathcal{G} = \{\textit{TP53},\allowbreak\, \textit{EGFR},\allowbreak\, \textit{KRAS},\allowbreak\, \textit{STK11},\allowbreak\, \textit{KEAP1},\allowbreak\, \textit{RBM10}\}$,
+indicating whether the slide's patient carries a non-silent somatic
+mutation in that gene.
+\textbf{Supervision} is \emph{bag-level}: each slide carries one
+binary label \emph{per gene} (six labels in total), and a single
+slide may be positive for several genes simultaneously, co-mutations
+such as \textit{TP53}\,+\,\textit{KRAS} and
+\textit{STK11}\,+\,\textit{KEAP1} are well documented in
+LUAD~\cite{tcga2014luad,skoulidis2018stk11pd1}.
+No tile-level mutation annotations exist, so the model must learn
+which tiles within each slide carry the relevant morphological
+evidence for each gene.
+The remainder of this section explains the clinical motivation;
+the artefacts that solve the task are presented in
+Chapters~\ref{book:fuzzyarcloss} to~\ref{book:interpretability}.
+
+\bigskip
+
+When a patient is diagnosed with lung adenocarcinoma (LUAD), two categories of information guide treatment decisions (Figure~\ref{fig:luad_two_pillars})~\cite{herbst2018lung}.
+
+\begin{figure}[!tbp]
+    \centering
+    \includegraphics[width=0.92\textwidth]{chapters/figures/luad_two_pillars.png}
+    \caption[Two pillars of LUAD diagnostic information]{%
+        The two parallel categories of information that guide
+        LUAD treatment decisions.
+        \emph{Histological pillar (left):} an H\&E-stained tissue slide
+        is examined under light microscopy and assigned a predominant
+        growth pattern out of six labels (the five WHO 2021 patterns
+        plus the ANORAK cribriform label adopted in this book);
+        the predominant pattern determines tumour grade and prognosis.
+        \emph{Molecular pillar (right):} tumour DNA is profiled by
+        next-generation sequencing (NGS, 7--21 day turnaround) to
+        produce a binary mutation status per gene over the panel
+        $\mathcal{G} = \{\textit{TP53},\allowbreak\, \textit{EGFR},\allowbreak\, \textit{KRAS},\allowbreak\, \textit{STK11},\allowbreak\, \textit{KEAP1},\allowbreak\, \textit{RBM10}\}$ addressed in
+        this book;
+        the mutation profile drives the choice of targeted therapy.
+        Both pillars feed the same downstream decision; the asymmetry
+        in availability (microscopy is universal, NGS is the
+        bottleneck) is the operational gap that motivates the
+        prediction problem of this book.}
+    \label{fig:luad_two_pillars}
+\end{figure}
+
+The first is \emph{histological}, what the tumour looks like under a microscope after staining a thin tissue slice with haematoxylin and eosin (H\&E), the universal stain that colours cell nuclei blue-purple and surrounding tissue pink.
+A pathologist examines this stained slide and identifies the predominant growth pattern out of six labels (defined morphologically in Section~\ref{sec:uc:luad_histology}, Table~\ref{tab:luad_patterns}): five WHO-recognised patterns~\cite{who2021thoracic} plus cribriform, the additional label introduced by the ANORAK annotation guideline used by this book (Section~\ref{sec:uc:zenodo}). Together these six labels constitute the prediction target of Artefact~1; the pattern label determines the tumour's grade and carries prognostic significance.
+The second category is \emph{molecular}, which genes carry somatic mutations (genetic changes acquired by the tumour, not inherited).
+Molecular profiling is performed through next-generation sequencing (NGS), a laboratory technology that reads the DNA of tumour cells to identify mutations in clinically actionable genes such as \textit{TP53}, \textit{EGFR}, and \textit{KRAS}~\cite{tcga2014luad}.
+
+\textbf{The bottleneck.}
+While histological analysis is available wherever a pathologist and a microscope (or digital scanner) exist, molecular profiling requires specialised laboratory infrastructure, trained personnel, and consumables that are not universally accessible.
+Turnaround times for NGS range from 7 to 21 days even at major European and North American centres~\cite{vanderlaan2018molecular}, creating a critical delay between biopsy and treatment initiation during which patients cannot receive targeted therapy.
+In resource-limited settings (including many hospitals in Latin America, Africa, and Southeast Asia~\cite{sung2021global}) molecular profiling may not be available at all, making the need for rapid, slide-based mutation screening even more acute.
+Yet treatment decisions depend critically on knowing the mutation status.
+For example, a patient whose tumour carries an \textit{EGFR} mutation benefits dramatically from targeted drugs called tyrosine kinase inhibitors (TKIs); receiving standard chemotherapy instead of a TKI leads to a significantly worse outcome~\cite{soria2018flaura}.
+
+\textbf{The opportunity.}
+A growing body of evidence~\cite{coudray2018classification,kather2020pancancer} (reviewed in Section~\ref{sec:uc:molecular_landscape}) shows that certain mutations leave visible ``footprints'' in the H\&E slide, subtle but detectable changes in how the tumour cells arrange themselves.
+If a computational system could read these footprints, it could provide a \emph{preliminary mutation prediction} directly from the histological slide, without waiting for NGS.
+Such a prediction would not replace molecular profiling but could serve five purposes:
+\begin{enumerate}
+    \item \textbf{Triage:} Prioritise patients most likely to harbour actionable mutations for expedited NGS testing.
+    \item \textbf{Preliminary guidance:} Inform initial treatment decisions while awaiting NGS results.
+    \item \textbf{Access:} Provide mutation estimates in settings where NGS is unavailable, enabling referral to specialised centres.
+    \item \textbf{Medical education:} The interpretability overlay (pattern maps, attention heatmaps, SHAP decompositions) provides an interactive tool for residents learning morphology--genotype relationships.
+    \item \textbf{Research framework:} The architecture (fuzzy margin classification + pattern-informed MIL + Choquet aggregation + knowledge graph) is transferable to other cancer types with WHO-defined growth pattern taxonomies.
+\end{enumerate}
+
+\textbf{The interpretability requirement.}
+For a mutation prediction to be clinically useful, a pathologist must be able to assess its plausibility.
+A system that outputs ``TP53 mutated, probability 0.83'' without explanation provides no mechanism for clinical validation.
+In contrast, a system that states ``TP53 likely mutated because the model attends to solid-enriched subregions ($3\times$ background prevalence), consistent with the high-grade dedifferentiation patterns known to be associated with TP53 mutation (which inactivates the tumour suppressor protein p53, leading to uncontrolled cell proliferation)'' allows the pathologist to examine those specific regions on the slide and judge whether the reasoning is sound.
+This requirement for \emph{explainable mutation prediction} motivates the pattern-informed approach developed in this book.
+
+
+\subsection{Compact Glossary of Clinical Terms}
+\label{sec:uc:glossary}
+
+Table~\ref{tab:glossary} provides definitions of the medical terms used throughout this book.
+A more comprehensive glossary is provided in Appendix~\ref{app:glossary}.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Glossary of essential medical terms used in this book.}
+\label{tab:glossary}
+\begin{tabular}{p{3.17cm} p{7.69cm}}
+\hline
+\textbf{Term} & \textbf{Definition} \\
+\hline
+Adenocarcinoma & A malignant tumour arising from glandular epithelial cells. LUAD is adenocarcinoma of the lung. \\
+Biopsy & A tissue sample removed from the body for microscopic examination. \\
+Driver mutation & A somatic mutation that confers a growth advantage to the tumour cell and contributes to cancer progression, as opposed to a ``passenger'' mutation with no functional effect. \\
+H\&E staining & Haematoxylin and eosin staining; the standard histological stain that colours nuclei blue-purple and cytoplasm/stroma pink. Virtually all diagnostic pathology begins with an H\&E slide. \\
+Histology & The study of tissue microstructure under a microscope. \\
+Morphology & The form and structure of cells and tissues as observed under a microscope. Two tumours with the same gene mutation may look different; two tumours that look alike may carry different mutations. This imperfect correspondence is the challenge addressed in this book. \\
+Next-generation sequencing (NGS) & High-throughput DNA sequencing technology that identifies mutations across multiple genes simultaneously. The ``gold standard'' for molecular profiling, but expensive and slow. \\
+NSCLC & Non-small-cell lung cancer; the broad category encompassing LUAD, LUSC (squamous cell carcinoma), and large-cell carcinoma ($\sim$85\% of lung cancers). \\
+Oncogene & A gene that, when mutated or overexpressed, actively promotes tumour growth (e.g., \textit{EGFR}, \textit{KRAS}). Think of it as a ``stuck accelerator.'' \\
+Somatic mutation & A genetic alteration acquired by a tumour cell during the patient's lifetime (not inherited from parents). \\
+Targeted therapy & A drug designed to interfere with a specific molecular target (e.g., EGFR inhibitors for \textit{EGFR}-mutant tumours). More effective and less toxic than traditional chemotherapy for the right patients, but only works if the mutation is present. \\
+TKI & Tyrosine kinase inhibitor; a class of targeted drugs that block growth factor receptor signalling. Examples: erlotinib, osimertinib (for EGFR), sotorasib (for KRAS~G12C). \\
+Tumour suppressor & A gene that normally acts as a ``brake'' on cell growth; its loss or inactivation removes that brake and allows uncontrolled proliferation (e.g., \textit{TP53}, \textit{STK11}). \\
+Whole-slide image (WSI) & A high-resolution digital scan of an entire glass histology slide, typically containing $10^9$--$10^{10}$ pixels, comparable in file size to a feature film. \\
+Wild-type & The non-mutated (normal) form of a gene. A tumour that is ``wild-type for EGFR'' does \emph{not} carry an EGFR mutation. \\
+\hline
+\end{tabular}
+\end{table}
+
+%% FROM THESIS Section 3.2: LUAD Histopathology: The Six Growth Patterns
+% ============================================================================
+\section{LUAD Histopathology: The Six Growth Patterns}
+\label{sec:uc:luad_histology}
+% ============================================================================
+
+\paragraph{Label space.}
+This section defines the \textbf{label space of Artefact~1}.
+Each $224\times 224$ tile is assigned a fuzzy membership vector
+$\mathbf{p}_i \in \Delta^5$ (the 5-simplex over six classes) over the
+six LUAD growth patterns described below: lepidic, acinar, papillary,
+micropapillary, solid, and cribriform.
+The first five are the WHO 2021 predominant patterns; the sixth is
+the ANORAK-specific cribriform label adopted in this book to match
+the public expert annotations.
+The remainder of this section gives the morphological definition
+of each class; the six labels are taken to be fixed, internally
+consistent, and individually identifiable from a
+$224\times 224$ patch at $20\times$ magnification.
+
+\bigskip
+
+Lung adenocarcinoma (LUAD) is the most common histological subtype of non-small-cell lung cancer, accounting for approximately 40\% of all lung malignancies~\cite{who2021thoracic}.
+Unlike squamous cell carcinoma (LUSC), which arises from the bronchial lining and looks very different under the microscope, LUAD originates from the glandular cells of the peripheral lung.
+What makes LUAD particularly challenging (both for pathologists and for machine learning) is that it does not look the same in every patient, or even within the same tumour.
+Instead, the tumour cells can arrange themselves in several distinct architectural patterns, each with its own prognostic significance.
+
+
+\subsection{WHO-Defined Growth Patterns}
+\label{sec:uc:luad:patterns}
+
+The first five of the six labels enumerated above are the predominant architectural patterns defined by the 2021 WHO Classification of Thoracic Tumours~\cite{who2021thoracic,nicholson2022ialcslurp}.
+Cribriform architecture is described in the same framework as a high-grade pattern associated with acinar differentiation rather than as a separate sixth predominant category in the five-pattern reporting scheme~\cite{who2021thoracic}; the ANORAK dataset nevertheless annotates cribriform as its own tile-level class~\cite{anorak2024} and this book adopts the ANORAK six-class scheme accordingly.
+Invasive mucinous adenocarcinoma (IMA) is recognised as a distinct LUAD variant; it is \emph{not} one of the six ANORAK pattern classes used computationally in this book, but remains clinically relevant when interpreting mucinous morphology in the literature.
+
+Table~\ref{tab:luad_patterns} summarises each pattern's morphology, grade, prognosis, and computational characteristics.
+Two clinical terms used in the table merit definition:
+\begin{itemize}
+    \item \textbf{Grade} refers to how abnormal the tumour cells appear
+    under the microscope. \emph{Low-grade} tumours (lepidic) closely
+    resemble normal tissue and grow slowly; \emph{high-grade} tumours
+    (solid, micropapillary) are poorly differentiated, their cells look
+    very different from normal cells and tend to grow and spread more
+    aggressively. The IASLC grading system~\cite{moreira2020ialcslurp}
+    assigns grade 1 (low) to lepidic-predominant, grade 2 (intermediate)
+    to acinar- and papillary-predominant, and grade 3 (high) to solid-
+    and micropapillary-predominant tumours.
+    \item \textbf{Prognosis} refers to the expected clinical outcome.
+    \emph{Favourable} prognosis indicates better survival rates after
+    treatment; \emph{poor} prognosis indicates higher risk of recurrence
+    and lower survival. The predominant growth pattern is one of the
+    strongest prognostic factors in resected LUAD~\cite{who2021thoracic}.
+\end{itemize}
+A non-specialist can think of the six patterns as different ways the
+cancer cells ``build'' their tissue: growing along existing walls
+(lepidic), forming tubes (acinar), creating finger-like projections
+(papillary), floating in clusters (micropapillary), growing in flat
+sheets (solid), or forming sieve-like fused glands (cribriform).
+Histological terms used in the pattern descriptions (e.g.,
+\emph{neoplastic}, \emph{alveolar}, \emph{stromal}, \emph{acini},
+\emph{fibrovascular}) are defined in the Glossary
+(Appendix~\ref{app:glossary}).
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\caption[The six LUAD histological growth patterns used in this book.]{The six LUAD histological growth patterns used in this book,
+with their morphological description, grade, prognosis, and key
+computational characteristics.
+Grade and prognosis follow the 2021 WHO Classification of Thoracic
+Tumours~\cite{who2021thoracic} and the IASLC grading
+proposal~\cite{moreira2020ialcslurp}.}
+\label{tab:luad_patterns}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l p{2.5cm} c c p{3.0cm}@{}}
+\hline
+\textbf{Pattern} &
+\textbf{Morphological description} &
+\textbf{Grade} &
+\textbf{Prognosis} &
+\textbf{Computational characteristics} \\
+\hline
+
+Lepidic &
+Neoplastic cells grow along pre-existing alveolar walls without stromal
+invasion; ``wallpaper-like'' spread along intact alveolar septa;
+architecture preserved &
+Low &
+Favourable &
+Subtle texture; highest classification uncertainty; 69 of
+$\approx$509 training tiles (86 of 637; 13.5\%); benefits most from adaptive fuzzy margins \\[4pt]
+
+Acinar &
+Tumour cells form glandular structures (acini) of varying size with
+a central lumen &
+Intermediate &
+Intermediate &
+Most frequent class in the ANORAK split used here (145 training;
+181 of 637; 28.4\%); also common in surgical LUAD cohorts; moderate visual distinctiveness;
+largest class overlap with lepidic at boundaries \\[4pt]
+
+Papillary &
+Neoplastic cells line fibrovascular cores projecting into airspaces;
+finger-like or branching structures &
+Intermediate &
+Intermediate &
+Fibrovascular cores visible at 20$\times$; 100 training tiles (125 of 637; 19.6\%);
+enriched in \textit{EGFR}-mutant tumours in many cohorts; overlaps with micropapillary \\[4pt]
+
+Micropapillary &
+Small tumour cell clusters lacking fibrovascular cores; float in
+alveolar spaces or form ring-like tufts &
+High &
+Poor &
+High-grade feature; associated with \textit{TP53} mutations; visually
+distinctive floating clusters; strong attention signal in ABMIL;
+minority class (55 training; 69 of 637; 10.8\%; tied smallest with cribriform) \\[4pt]
+
+Solid &
+Tumour cells grow in sheets without glandular, papillary, or lepidic
+architecture; mucin may be present &
+High &
+Poor &
+85 training tiles (107 of 637; 16.8\%); visually distinctive; high-grade pattern
+often discussed alongside \textit{TP53} and \textit{KRAS} genotype--phenotype links
+in the literature \\[4pt]
+
+Cribriform &
+Back-to-back glandular fusion without intervening stroma, forming
+sieve-like (cribriform) structures; classified as a morphological
+variant of acinar by WHO 2021~\cite{who2021thoracic} but annotated
+as a distinct class in the ANORAK dataset~\cite{anorak2024} &
+High &
+Poor &
+Complex glandular architecture; overlaps with acinar at boundaries;
+annotated as label~1 in Zenodo--ANORAK; minority class (55 training;
+69 of 637; 10.8\%; tied smallest with micropapillary) \\
+
+\hline
+\end{tabular}
+\end{table}
+
+All six growth patterns used in this book are illustrated in
+Figure~\ref{fig:who_patterns_examples}, using representative tiles
+from the expert-annotated Zenodo--ANORAK dataset~\cite{anorak2024}.
+Figure~\ref{fig:zenodo_overlays} shows the corresponding expert-annotated
+colour-coded overlays, which served as spatial ground truth for the
+pattern classifier (Artefact~1).
+
+\begin{figure}[!tbp]
+  \centering
+  \includegraphics[width=\textwidth]{chapters/figures/who_luad_patterns.png}
+  \caption[WHO/IASLC LUAD histological growth patterns]{%
+      Representative H\&E-stained tiles for the six LUAD growth
+      patterns used in this book, from the expert-annotated
+      Zenodo--ANORAK dataset~\cite{anorak2024}.
+      \textbf{Lepidic:} neoplastic cells growing along pre-existing
+      alveolar walls without stromal invasion.
+      \textbf{Acinar:} glandular structures with central lumina.
+      \textbf{Papillary:} cells arranged on fibrovascular cores
+      forming finger-like projections.
+      \textbf{Micropapillary:} floating cell clusters lacking
+      fibrovascular cores.
+      \textbf{Solid:} sheet-like growth without glandular
+      architecture.
+      \textbf{Cribriform:} back-to-back glandular fusion without
+      intervening stroma, forming sieve-like structures; classified
+      as a high-grade acinar variant by WHO 2021~\cite{who2021thoracic}
+      and annotated as a distinct class in the ANORAK
+      dataset~\cite{anorak2024}.
+      The five predominant patterns follow the 2021 WHO Classification
+      of Thoracic Tumours~\cite{who2021thoracic}; cribriform is included
+      as the sixth class following the ANORAK annotation scheme.}
+  \label{fig:who_patterns_examples}
+\end{figure}
+
+\begin{figure}[!tbp]
+  \centering
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_lepidic.png}\hfill
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_acinar.png}\hfill
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_papillary.png}\hfill
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_micropapillary.png}\hfill
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_solid.png}\hfill
+  \includegraphics[width=0.155\textwidth]{chapters/figures/zenodo_overlay_cribriform.png}\\[2pt]
+  {\small\hspace*{0.02\textwidth}%
+  \makebox[0.155\textwidth]{\centering Lepidic}\hfill
+  \makebox[0.155\textwidth]{\centering Acinar}\hfill
+  \makebox[0.155\textwidth]{\centering Papillary}\hfill
+  \makebox[0.155\textwidth]{\centering Micropap.}\hfill
+  \makebox[0.155\textwidth]{\centering Solid}\hfill
+  \makebox[0.155\textwidth]{\centering Cribriform}%
+  \hspace*{0.02\textwidth}}
+  \caption[Zenodo--ANORAK expert-annotated pattern overlays]{%
+      Expert-annotated pattern overlays from the Zenodo--ANORAK
+      dataset~\cite{anorak2024}, showing the colour-coded pathologist
+      annotations superimposed on H\&E tiles.
+      Each colour corresponds to one of the six ANORAK-annotated growth
+      patterns used in this book: lepidic, acinar, papillary,
+      micropapillary, solid, and cribriform.
+      Of 732 raw images in the Zenodo repository, 637 tiles across 6
+      classes were retained after excluding
+      background/ambiguous (\emph{none}-class) tiles
+      (Table~\ref{tab:dataset_config_anorak}).
+      These overlays served as visual ground truth during model development,
+      enabling direct comparison between model-predicted and expert-annotated
+      spatial pattern distributions.}
+  \label{fig:zenodo_overlays}
+\end{figure}
+
+
+\subsection{Intra-Tumoral Heterogeneity: Why One Tumour Contains Multiple Patterns}
+\label{sec:uc:admixture}
+
+A critical characteristic of LUAD, and the source of much of the
+computational difficulty, is that most tumours do not consist of a
+single, uniform pattern.
+Instead, a typical resected LUAD specimen exhibits a mixture of two or
+more patterns within the same slide~\cite{warth2012interobserver}.
+The predominant pattern (the one occupying the largest area) determines
+the histological grade, but even a small amount of a high-grade component
+(solid or micropapillary) worsens the prognosis~\cite{moreira2020ialcslurp}.
+
+In practice, patterns do not form cleanly separable compartments.
+A region of acinar morphology may gradually transition into papillary
+architecture over a few hundred micrometres, and transition zones
+emerge where even expert pathologists disagree on the correct label.
+The international interobserver study by Thunnissen
+et~al.~\cite{thunnissen2012reproducibility}
+quantified this phenomenon directly: across 26 expert thoracic
+pathologists scoring the same set of LUAD cases, agreement on the
+predominant growth pattern reached only $\kappa = 0.38$ (``fair'' on
+the standard Landis--Koch scale), with the acinar--papillary boundary
+being one of the most error-prone distinctions.
+This $\kappa \approx 0.38$ figure is the empirical foundation for
+treating the pattern label as inherently \emph{fuzzy} rather than
+crisp, and therefore for the fuzzy-margin design of Artefact~1
+(Section~\ref{sec:uc:artifact1}).
+Figure~\ref{fig:growth_pattern_mapping} illustrates this phenomenon on a
+representative LUAD specimen.
+
+\begin{figure}[!tbp]
+  \centering
+  \begin{minipage}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{chapters/figures/lchai_v2_KRAS_TCGA-55-7815_thumbnail.png}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{chapters/figures/lchai_v2_KRAS_TCGA-55-7815_pattern_overlay.png}
+  \end{minipage}
+  \caption[Spatial growth-pattern mapping in LUAD (TCGA-55-7815)]{%
+      Spatial growth-pattern mapping for TCGA-55-7815, generated by
+      LCHAI~v2.0 using the trained FuzzyArcLoss~V2 pattern classifier
+      (Artefact~1).
+      \textbf{Left:} original H\&E tissue section (1{,}708 tiles
+      extracted at $224\times 224$ pixels).
+      \textbf{Right:} tile-level pattern overlay with categorical
+      colour coding: green~= micropapillary (79.4\%),
+      red~= acinar (17.1\%), cyan~= cribriform (2.5\%),
+      dark red~= solid (0.6\%), blue~= lepidic (0.2\%),
+      yellow~= papillary (0.1\%).
+      The overlay reveals that multiple architectural components
+      co-occur spatially (acinar foci are interspersed within the
+      dominant micropapillary background) and transition zones emerge
+      where local tiles cannot be assigned unambiguously to a single
+      class.
+      This spatial admixture motivates both the fuzzy margin approach
+      (FuzzyArcLoss~V2) and the interaction-aware aggregation
+      (Fuzzy Choquet MIL).}
+  \label{fig:growth_pattern_mapping}
+\end{figure}
+
+This spatial admixture has two direct consequences for the computational
+approach of this book.
+First, forcing a hard (yes/no) label onto each small image tile is
+inherently lossy: it compresses a genuinely continuous morphological
+spectrum into a single class.
+This motivates FuzzyArcLoss~V2 (Section~\ref{sec:bg:fuzzy_margin}),
+whose fuzzy membership function reduces harmful gradients on tiles at
+morphological boundaries.
+Second, because transition zones between patterns
+(e.g.,~cribriform overlapping with acinar morphology, from which it
+is derived, cribriform was historically grouped under acinar in the
+WHO classification and was only later identified as a distinct
+high-grade subset of acinar-predominant tumours by Kadota
+et~al.~\cite{kadota2014cribriform})
+make tile-level classification inherently ambiguous, the downstream
+mutation inference stage must operate on case-level morphological
+distributions rather than relying on any single tile's
+classification, exactly the
+regime where the Fuzzy Choquet aggregation
+(Section~\ref{sec:bg:choquet}) provides its greatest benefit.
+
+%% FROM THESIS Section 3.3: Molecular Landscape: Mutations, Morphology, and Treatment
+% ============================================================================
+\section{Molecular Landscape: Mutations, Morphology, and Treatment}
+\label{sec:uc:molecular_landscape}
+% ============================================================================
+
+\paragraph{Label space.}
+This section defines the \textbf{label space of Artefact~2 and
+Artefact~3}: a 6-dimensional binary mutation vector
+$\mathbf{y}_s \in \{0,1\}^6$ over the gene panel
+$\mathcal{G} = \{\textit{TP53},\allowbreak\, \textit{EGFR},\allowbreak\, \textit{KRAS},\allowbreak\, \textit{STK11},\allowbreak\, \textit{KEAP1},\allowbreak\, \textit{RBM10}\}$,
+matching the canonical gene order used in Chapters~\ref{book:mil}
+and~\ref{book:interpretability} (Table~\ref{tab:gene_unified}).
+For each gene the table also encodes an \emph{a priori expected
+discrimination mode}: a per-gene prior over where the discriminative
+signal is expected to live, expressed in five organising labels
+introduced in this book, each grounded in an established concept:
+\textsc{Direct (saturable)}, a single dominant pattern is the
+discriminative signal and is therefore expected to be already absorbed
+by a strong pretrained pathology encoder, leaving little headroom for
+an explicit pattern channel~\cite{wang2022ctranspath,coudray2018classification};
+\textsc{Interaction-driven}, the signal lives in pairwise pattern
+co-occurrence (e.g.\ lepidic\,$\times$\,solid as a proxy for IMA)
+and therefore requires a non-additive aggregator with explicit
+interaction indices~\cite{grabisch2009aggregation};
+\textsc{Off-modality (TME)}, the discriminative axis lies inside
+H\&E but outside the 6-pattern ANORAK simplex, in the tumour
+microenvironment (e.g.\ STK11's immune-cold
+phenotype)~\cite{skoulidis2018stk11pd1};
+\textsc{Off-modality (biochemical)}, the signal does not project
+into the H\&E modality at all, residing in an upstream biochemical
+regulator with no robust visible correlate (e.g.\ the KEAP1/NRF2
+oxidative-stress pathway)~\cite{li2011keap1papillary,tcga2014luad};
+and \textsc{Low-prevalence stress test}, the positive class is
+small enough that no head can depart from the base-rate prior, the
+canonical class-imbalance failure mode~\cite{lin2017focal}.
+Chapter~\ref{book:discussion} (RQ2(ii)) recasts each gene's empirical
+result into a separate but mappable taxonomy of three observed regimes
+(\emph{Regime~A}: encoder-saturation; \emph{Regime~B}:
+out-of-ontology, with three sub-mechanisms, label-space mismatch,
+no morphological projection, and collapse-to-prior; \emph{Regime~C}:
+cross-term in label space), so that each gene's a priori expectation
+listed below can be matched against the empirical verdict
+(Table~\ref{tab:rq_mapping}).
+
+\bigskip
+
+LUAD is among the most thoroughly characterised cancers at the molecular
+level.
+The Cancer Genome Atlas (TCGA) project (which has grown to
+668 LUAD patients with paired WSIs and mutation
+data~\cite{tcga2014luad}) identified recurrent driver mutations (genetic changes
+that actively fuel the tumour's growth) in genes including
+\textit{TP53}, \textit{EGFR}, \textit{KRAS}, \textit{STK11},
+\textit{KEAP1}, and \textit{RBM10}~\cite{tcga2014luad}.
+These mutations matter clinically because they determine which drugs will
+work: a patient with an \textit{EGFR} mutation can receive a targeted
+therapy, a tyrosine kinase inhibitor (TKI) such as
+osimertinib~\cite{soria2018flaura}, that is far more effective than
+traditional chemotherapy,
+while a patient with a \textit{KRAS}~G12C mutation now has access to a
+new class of targeted inhibitors (sotorasib,
+adagrasib)~\cite{skoulidis2021codebreak} that were unavailable just
+five years ago.
+
+Crucially, these mutations are not invisible on the slide.
+A growing body of evidence shows that certain driver mutations
+reshape the tumour's microscopic architecture in statistically
+predictable, heterogeneous ways.
+The per-gene morphology--mutation associations relevant to this
+thesis (together with the biology, the a priori discrimination
+mode, the targeted therapy, and the supporting literature
+citations) are summarised in Table~\ref{tab:gene_unified}.
+These associations are the biological foundation of the entire
+thesis: if an algorithm can recognise the histological patterns and
+learn which pattern distributions are associated with which mutations,
+it can bridge the gap between the microscope and molecular profiling.
+
+
+\subsection{The Six Target Genes: An Integrated View}
+\label{sec:uc:six_genes}
+
+This book targets six genes for mutation prediction.
+Table~\ref{tab:gene_unified} consolidates all gene-specific information
+into a single integrated reference.
+For each gene the table provides:
+(i)~its prevalence $p_g = n_+/N$ in the 505-slide benchmark cohort on
+which all mutation models were trained and evaluated
+(Section~\ref{sec:uc:tcga:genes});
+(ii)~its functional class (TS = tumour suppressor, OG = oncogene,
+RBP = RNA-binding protein);
+(iii)~the morphological correlate reported in the literature;
+(iv)~a one-line biology statement;
+(v)~its \emph{a priori} expected discrimination mode, the prior
+expectation about \emph{how} the signal (if any) is encoded in the
+H\&E modality, expressed in the same vocabulary that
+Chapter~\ref{book:discussion} uses to taxonomise the empirical regimes;
+and (vi)~the targeted-therapy landscape in two lines.
+The empirical verification of column~(v) is what
+Chapters~\ref{book:mil}--\ref{book:discussion} report.
+
+\begin{table}[!htbp]
+\centering
+\footnotesize
+\caption[Integrated per-gene reference for the 6-gene LUAD
+panel.]{Integrated per-gene reference for the 6-gene panel
+$\mathcal{G} = \{\textit{TP53},\allowbreak\, \textit{EGFR},\allowbreak\, \textit{KRAS},\allowbreak\, \textit{STK11},\allowbreak\, \textit{KEAP1},\allowbreak\, \textit{RBM10}\}$.
+Rows are ordered by descending TCGA-LUAD prevalence
+$p_g = n_+/N$ in the 505-slide benchmark cohort used in this book;
+the canonical gene order used elsewhere in the book is
+$(\textit{TP53},\allowbreak\, \textit{EGFR},\allowbreak\, \textit{KRAS},\allowbreak\, \textit{STK11},\allowbreak\, \textit{KEAP1},\allowbreak\, \textit{RBM10})$.
+The \emph{a priori} expected discrimination mode column states the
+prior expectation about how the morphological signal (if any) maps
+into the 6-pattern ANORAK simplex
+(\textsc{Direct/saturable}, \textsc{Interaction-driven},
+\textsc{Off-modality (TME)}, \textsc{Off-modality (biochemical)},
+\textsc{Low-prevalence stress test}); these priors are matched
+against the empirical regimes of Chapter~\ref{book:discussion}
+(Regime~A/B/C) in Table~\ref{tab:rq_mapping}.
+Type abbreviations: TS = tumour suppressor, OG = oncogene,
+RBP = RNA-binding protein.
+Therapy column current as of 2025; reader is referred to current
+NCCN guidelines for clinical decisions.
+Citations for the morphology--mutation associations:
+TP53~\cite{ahn2022tp53highgrade};
+KRAS~\cite{shim2015krasmucinous,rekhtman2013krassolid};
+KEAP1~\cite{li2011keap1papillary,tcga2014luad};
+EGFR~\cite{yoshizawa2013egfrmorph};
+STK11~\cite{skoulidis2015krassubsets};
+RBM10~\cite{tcga2014luad}.}
+\label{tab:gene_unified}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{} l r l >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.1cm} @{}}
+\toprule
+\textbf{Gene} &
+\textbf{$p_g$} &
+\textbf{Type} &
+\textbf{Morph.\ correlate} &
+\textbf{Biology (1-line)} &
+\textbf{A priori mode} &
+\textbf{Targeted therapy} \\
+\midrule
+
+\textit{TP53} & 50.3\,\% & TS &
+Solid · micropapillary; nuclear pleomorphism, high-grade &
+p53 loss releases the cell-cycle brake; dedifferentiation &
+\textsc{Direct (saturable)} &
+None targeted; IO if TMB high; chemotherapy standard
+\\[3pt]
+
+\textit{KRAS} & 27.3\,\% & OG &
+IMA, solid, mucin-rich acinar; pale/foamy cytoplasm &
+RAS/MAPK constitutively active; G12D enriched in IMA &
+\textsc{Interaction-driven} (e.g.\ lepidic\,$\times$\,solid for IMA proxy) &
+Sotorasib, adagrasib (G12C-only); MEK inhibitors in trials
+\\[3pt]
+
+\textit{KEAP1} & 18.2\,\% & TS &
+Weak; loose papillary association; no robust visible signature &
+NRF2 antioxidant pathway; biochemical / metabolic effect &
+\textsc{Off-modality (biochemical)} &
+NRF2 pathway inhibitors (early trials); concurrent
+\textit{KEAP1/STK11} predicts IO resistance
+\\[3pt]
+
+\textit{EGFR} & 14.7\,\% & OG &
+Lepidic · papillary; low atypia, well-differentiated &
+RTK growth signal; proliferation without genomic instability &
+\textsc{Direct (saturable)} &
+Osimertinib (1L, 3rd-gen TKI); erlotinib/\allowbreak gefitinib/\allowbreak afatinib;
+T790M, then sequential therapy
+\\[3pt]
+
+\textit{STK11} & 13.3\,\% & TS &
+No tumour-cell pattern; reduced TILs / immune-cold stroma in TME &
+LKB1 inactivation yields an immune-suppressive
+microenvironment &
+\textsc{Off-modality (TME)} &
+None targeted; \emph{negative} IO biomarker (predicts resistance)
+\\[3pt]
+
+\textit{RBM10} & 6.9\,\% & RBP &
+None established; $n_+ = 35$ (only 6.9\,\%) &
+RNA splicing dysregulation; indirect/heterogeneous phenotype &
+\textsc{Low-prevalence stress test} &
+None approved; splicing modulators at research stage
+\\
+
+\bottomrule
+\end{tabular}}
+\begin{flushleft}
+\scriptsize
+\textsc{Direct (saturable)}: signal is read directly from a single
+dominant pattern (or pair) and is therefore expected to be already
+captured by a pretrained encoder such as CTransPath, leaving little
+headroom for the explicit pattern channel.
+\textsc{Interaction-driven}: signal lives in pairwise co-occurrence
+of patterns (e.g.\ KRAS-driven invasive mucinous adenocarcinoma is
+proxied by lepidic\,$\times$\,solid co-presence) and therefore
+requires a non-additive aggregator (Choquet integral) rather than
+concatenation.
+\textsc{Off-modality (TME)}: discriminative direction lies outside
+the 6-pattern ANORAK simplex but inside H\&E, specifically in the
+tumour microenvironment (immune infiltrate density, stromal
+texture).
+\textsc{Off-modality (biochemical)}: signal does not project into
+the H\&E modality at all, an upstream biochemical regulator with no
+robust visible correlate.
+\textsc{Low-prevalence stress test}: positive class $n_+$ small
+enough that no head can depart from the base-rate prior.
+Abbreviations: IMA = invasive mucinous adenocarcinoma;
+RTK = receptor tyrosine kinase;
+TIL = tumour-infiltrating lymphocyte;
+TME = tumour microenvironment;
+TMB = tumour mutation burden;
+IO = immunotherapy (anti-PD-1 / anti-PD-L1);
+TKI = tyrosine kinase inhibitor;
+1L = first-line.
+\end{flushleft}
+\end{table}
+
+\begin{figure}[!tbp]
+    \centering
+    \includegraphics[width=\textwidth]{chapters/figures/luad_signal_scope.png}
+    \caption[A priori signal-location scope diagram for the 6-gene
+    panel]{%
+        \emph{A priori} expected location of the discriminative
+        signal for each of the six target genes, expressed as a scope
+        diagram over the H\&E modality.
+        The innermost (green) zone is the 6-pattern ANORAK simplex
+        $\Delta^5$; it is split into a \textsc{Direct (saturable)}
+        sub-zone (single dominant pattern, expected to be already
+        absorbed by a pretrained encoder) hosting TP53 and EGFR, and
+        an \textsc{Interaction-driven} sub-zone (pair-level
+        co-occurrence, requiring a non-additive aggregator) hosting
+        KRAS.
+        The next ring out (orange) is still inside H\&E but outside
+        the simplex, the tumour microenvironment, where STK11's
+        \textsc{Off-modality (TME)} signal is expected to live.
+        The outermost ring (red) lies beyond the H\&E modality
+        altogether, an \textsc{Off-modality (biochemical)}
+        regulator, where KEAP1's signal is expected.
+        RBM10 is placed on a separate orthogonal axis (grey band)
+        because its dominant constraint is cohort statistics
+        ($n_+ = 35$) rather than feature-space coverage, the
+        \textsc{Low-prevalence stress test} of the panel.
+        This figure states the prior; the empirical verdict per gene
+        is reported in Chapter~\ref{book:mil}
+        (Figure~\ref{fig:signal_tree}, the regime-tree synthesis), and
+        the failure mechanisms are visualised in
+        Chapter~\ref{book:discussion}
+        (Figure~\ref{fig:genotype_phenotype_mismatch}).}
+    \label{fig:luad_signal_scope}
+\end{figure}
+
+
+\subsection{Reading the Table: What Matters for Each Gene}
+\label{sec:uc:gene_walkthrough}
+
+For the reader who is new to cancer genomics, the following per-gene
+walkthrough states the biology, the H\&E correlate, and the
+\emph{a priori} expected discrimination mode of
+Table~\ref{tab:gene_unified} for each of the six target genes.
+The walkthrough is deliberately forward-looking: the empirical
+verdict for each row of Table~\ref{tab:gene_unified} (which a priori
+mode survives contact with the data, and through which mechanism)
+is reported in Chapter~\ref{book:mil} and synthesised into the
+regime taxonomy of Figure~\ref{fig:signal_tree} (Ch.~\ref{book:mil})
+and Figure~\ref{fig:genotype_phenotype_mismatch}
+(Ch.~\ref{book:discussion}).
+
+\textbf{\textit{TP53}: The ``guardian of the genome.''}
+When \textit{TP53} is mutated, the cell loses its primary mechanism
+for detecting and repairing DNA damage.
+The result is a tumour that grows aggressively and looks disorganised
+under the microscope: large, irregular nuclei, frequent cell division,
+and solid sheets of tumour cells.
+The high-grade phenotype is visually distinctive in
+H\&E~\cite{ahn2022tp53highgrade},
+which is why Table~\ref{tab:gene_unified} assigns TP53 the
+\textsc{Direct (saturable)} a priori mode, a strong single-pattern
+correlate that a pretrained encoder is therefore likely to absorb on
+its own.
+No targeted drug exists for TP53; treatment relies on chemotherapy and,
+when tumour mutation burden is high, immunotherapy.
+
+\textbf{\textit{KRAS}: The ``stuck switch.''}
+The KRAS protein normally toggles between ``on'' and ``off'' states to
+regulate cell growth; a mutation locks it in the ``on'' position,
+driving continuous proliferation.
+In the lung, this often manifests as the invasive mucinous variant
+(IMA): tumour cells producing copious mucus, creating a distinctive
+pale, gland-filled architecture~\cite{shim2015krasmucinous}.
+Because IMA is a \emph{multi-pattern construct} (a mucinous acinar
+phenotype with admixed lepidic and solid components rather than a
+single dominant pattern), Table~\ref{tab:gene_unified} assigns KRAS
+the \textsc{Interaction-driven} a priori mode: the discriminative
+signal, if it exists, is expected to live in pairwise pattern
+co-occurrence rather than in any single channel.
+The G12C variant is now treatable with sotorasib and
+adagrasib~\cite{skoulidis2021codebreak}; G12D (enriched in IMA) still
+lacks an approved targeted agent.
+
+\textbf{\textit{EGFR}: The ``actionable target.''}
+EGFR mutations are the most clinically important because effective
+targeted drugs exist: patients receiving osimertinib (a
+third-generation TKI) have substantially better
+outcomes~\cite{soria2018flaura} than those given chemotherapy alone.
+These tumours tend to grow in gentle, well-organised patterns
+(lepidic and papillary) with relatively
+normal-looking cells~\cite{yoshizawa2013egfrmorph}, a stark contrast
+to the aggressive appearance of TP53-mutant tumours.
+Like TP53, the literature signal is a single dominant phenotype;
+Table~\ref{tab:gene_unified} therefore assigns EGFR the same
+\textsc{Direct (saturable)} a priori mode.
+The clinical motivation for slide-based prediction is acute in
+settings where NGS is unavailable.
+
+\textbf{\textit{STK11}: The ``immune brake.''}
+STK11 (also known as LKB1) normally helps recruit immune cells to
+fight the tumour.
+When STK11 is lost, the tumour becomes ``immune-cold'', there are few
+lymphocytes (immune cells) in the surrounding
+tissue~\cite{skoulidis2015krassubsets,skoulidis2018stk11pd1}.
+This is visible in H\&E slides as an empty-looking stroma surrounding
+the tumour.
+Crucially, the signal lives in the \emph{surrounding tissue} rather
+than in the tumour cells themselves, so it falls \emph{outside} the
+six tumour-cell patterns of the ANORAK simplex.
+Table~\ref{tab:gene_unified} therefore assigns STK11 the
+\textsc{Off-modality (TME)} a priori mode: in H\&E but outside the
+designed feature space.
+Clinically, STK11 loss is a negative biomarker for immunotherapy
+response.
+
+\textbf{\textit{KEAP1}: The ``metabolic shield.''}
+KEAP1 mutations activate a cellular defence pathway (NRF2) that
+protects the tumour from oxidative damage~\cite{tcga2014luad}.
+Unlike TP53 or KRAS, KEAP1 loss does not produce a single dominant
+morphological signature, although KEAP1 mutations are enriched in
+papillary adenocarcinoma~\cite{li2011keap1papillary}, the overall
+mutation--morphology relationship is biochemically indirect and less
+well-characterised than for other driver genes.
+Table~\ref{tab:gene_unified} therefore assigns KEAP1 the
+\textsc{Off-modality (biochemical)} a priori mode: the regulatory
+step is metabolic and may not project robustly into the H\&E modality
+at all.
+
+\textbf{\textit{RBM10}: The ``low-prevalence floor.''}
+RBM10 is an RNA-binding protein with no established microscopic
+signature~\cite{tcga2014luad}; the predicted phenotype is RNA-splicing
+dysregulation, a heterogeneous and indirect cellular consequence.
+With $n_+ = 35$ mutated slides ($p_g = 6.9$\,\%), RBM10 is the
+lowest-prevalence gene in the panel.
+Table~\ref{tab:gene_unified} therefore assigns RBM10 the
+\textsc{Low-prevalence stress test} a priori mode, the floor case
+of the panel against which the discriminative power of any
+condition is bounded by the cohort statistics rather than by the
+algorithm.
+
+
+\subsection{The Gene-Specific Hypothesis: From Morphology to Mutation}
+\label{sec:uc:central_hypothesis}
+
+The gene-specific morphological correlates summarised in
+Table~\ref{tab:gene_unified} motivate the central hypothesis of this
+book, stated formally in Chapter~\ref{book:introduction}
+(Section~\ref{sec:intro:hypothesis}) and reproduced here for
+convenience:
+
+\begin{quote}
+\textbf{H:} \emph{Structured domain knowledge: specifically,
+expert-defined histological growth patterns encoded through fuzzy set
+theory, can be injected into a deep learning mutation prediction
+pipeline to simultaneously
+(a)~achieve competitive predictive performance under data scarcity
+($<$700 public slides), and
+(b)~render the resulting predictions \textbf{interpretable} through
+a multi-level, clinically verifiable inspection framework, and,
+through that framework, \textbf{explainable} via
+knowledge-graph--grounded natural-language rationales, to a degree
+that no end-to-end black-box approach offers.}
+\end{quote}
+The technical meaning of \emph{interpretable} and \emph{explainable}
+in clause~(b) is the one established in
+Section~\ref{sec:bg:xai:definitions}: the former is a structural
+property of the model evaluated empirically in
+Chapters~\ref{book:mil}--\ref{book:interpretability}; the latter is a system capability whose
+formal evaluation is reserved for future work
+(Section~\ref{sec:disc:future}).
+
+\textbf{Formalisation.}
+With $\mathbf{x}_i \in \mathbb{R}^{512}$ the visual embedding and
+$\mathbf{p}_i \in \Delta^5$ the fuzzy pattern membership vector
+extracted by Artefact~1 from tile $i$ of slide~$s$, $\mathbf{H}$
+predicts that an aggregator
+$f: \{(\mathbf{x}_i, \mathbf{p}_i)\}_{i=1}^{N_s} \to [0,1]^6$
+that consumes both channels strictly dominates an aggregator
+$f': \{\mathbf{x}_i\}_{i=1}^{N_s} \to [0,1]^6$ that consumes only the
+embedding, in the data-scarce regime $|\mathcal{S}| < 700$, and that
+the resulting per-tile pattern channel makes the prediction auditable
+in a way that the embedding-only baseline cannot.
+The benchmark of Chapter~\ref{book:mil} tests both clauses
+(performance and interpretability) gene-by-gene; the
+\emph{A priori mode} column of Table~\ref{tab:gene_unified} encodes
+the prior per-gene expectation about \emph{how} (if at all) the
+morphological signal projects into the 6-pattern simplex, against
+which Chapter~\ref{book:discussion} compares the empirically observed
+regime.
+
+%% FROM THESIS Section 3.4: Datasets
+% ============================================================================
+\section{Datasets}
+\label{sec:uc:datasets}
+% ============================================================================
+
+This book uses two distinct datasets for two sequential tasks:
+(1)~a curated expert-annotated dataset for training the histological
+pattern classifier, and (2)~the TCGA-LUAD cohort for the downstream
+mutation prediction task.
+Table~\ref{tab:datasets_overview} provides a high-level summary, and
+Table~\ref{tab:data_shape} gives the formal tensor-level shape that
+each artefact actually consumes.
+
+\begin{table}[ht!]
+\centering
+\caption{Overview of datasets used in this book.}
+\label{tab:datasets_overview}
+\begin{tabular}{p{2.58cm} p{1.85cm} p{1.48cm} p{1.48cm} p{2.22cm}}
+\hline
+\textbf{Dataset} & \textbf{Task} & \textbf{Samples} & \textbf{Classes} & \textbf{Labels} \\
+\hline
+Zenodo (Anorak) & Pattern classification & 637 tiles & 6 patterns & Expert pathologist \\
+TCGA-LUAD & Mutation prediction & 687 WSIs & Binary per gene & WXS (MAF files) \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Tensor-level data shape consumed by each artefact.
+``Sample'' means one independent unit of supervision; ``Bag'' means a
+variable-size set of tiles drawn from the same WSI.
+$N_s \in [\,5\,000, 80\,000\,]$ is the per-slide tile count.}
+\label{tab:data_shape}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{l l l l l}
+\hline
+\textbf{Artefact} & \textbf{Sample type} & \textbf{Input shape} &
+\textbf{Output shape} & \textbf{Cardinality} \\
+\hline
+A1 (FuzzyArcLoss V2) & Tile &
+$\mathbb{R}^{4\times 224\times 224}$ (RGB+mask) &
+$\Delta^5$ (6-d simplex) &
+$|\mathcal{Z}| = 637$ tiles \\
+A2 (PI-ABMIL) & WSI bag &
+$\{(\mathbf{x}_i, \mathbf{p}_i)\}_{i=1}^{N_s}$, with
+$\mathbf{x}_i \in \mathbb{R}^{512}$, $\mathbf{p}_i \in \Delta^5$ &
+$[0,1]^6$ (per-gene) &
+$|\mathcal{S}| = 505$ WSIs / 505 patients (benchmark cohort) \\
+A3 (FC-MIL) & WSI bag &
+$\{\mathbf{p}_i\}_{i=1}^{N_s}$, $\mathbf{p}_i \in \Delta^5$
+(plus shared $\mathbf{x}_i$ branch) &
+$[0,1]^6$ (per-gene) &
+$|\mathcal{S}| = 687$ WSIs / 668 patients \\
+\hline
+\end{tabular}}
+\end{table}
+
+
+\subsection{Dataset 1: Zenodo Expert-Annotated Pattern Tiles}
+\label{sec:uc:zenodo}
+
+The histological pattern classifier was trained on an expert-annotated
+dataset published on the Zenodo data repository, originally curated for
+research on LUAD growth pattern recognition.
+This dataset contains 637 image tiles extracted from H\&E-stained LUAD
+whole-slide images, each annotated by a board-certified pathologist into
+one of six growth pattern classes.
+
+\textbf{Repository contents.}
+The Zenodo repository (\texttt{10.5281/zenodo.10016027}) distributes
+a single ZIP archive containing three components:
+\begin{itemize}
+    \item \textbf{H\&E tile images}: 732 PNG/JPG files at
+    $224 \times 224$ pixels, $20\times$ magnification.
+    \item \textbf{Pixel-level annotation masks}: 731 MATLAB
+    binary files (\texttt{.mat}); one image lacks a mask.
+    Each file contains an integer matrix of the same spatial
+    dimensions as the corresponding tile, where every pixel is
+    assigned a growth pattern class label (0--6).
+    \item \textbf{Colour-coded annotation overlays}: PNG images
+    where the pathologist's annotation is rendered as a
+    semi-transparent categorical colour map superimposed on the H\&E
+    tile (Figure~\ref{fig:zenodo_overlays}).
+    These overlays were used for visual verification during development
+    but are \emph{not} part of the training pipeline.
+\end{itemize}
+
+\textbf{From 732 raw images to 637 usable tiles.}
+Not all 732 images carry a valid growth pattern label.
+Of the 731 tiles with annotation masks, 94 have a majority-vote label
+of class~0 (``background/other''), meaning the tile contains no
+diagnostically relevant tissue pattern; these are excluded.
+The remaining \textbf{637 tiles across 6 classes} (including
+cribriform, label~1) constitute the training dataset used
+throughout this book (Table~\ref{tab:dataset_config_anorak}).
+
+\textbf{From pixel masks to tile labels and overlays.}
+The \texttt{.mat} masks encode the full spatial annotation provided by
+the pathologist: each pixel of the $224 \times 224$ tile carries a
+class integer indicating which growth pattern occupies that location.
+The tile-level class label used for training is derived by
+\emph{majority vote} over the non-zero pixels, i.e., the pattern that
+covers the largest area of the tile determines the tile's label.
+The colour-coded overlays are generated by
+mapping each pixel's class integer to a fixed colour
+(Table~\ref{tab:variant_types_patterns}) and alpha-blending the
+result over the original H\&E image.
+These overlays served two purposes in this book:
+(i)~visual verification of model predictions during development
+(comparing model-predicted pattern overlays against the expert
+reference);
+and (ii)~the binary tissue segmentation derived from the
+\texttt{.mat} files is the source of the fourth channel of
+Artefact~1's $4\times 224\times 224$ tile input (the dominant fix in
+the pipeline audit; see Section~\ref{sec:uc:pipeline_fixes}).
+
+\textbf{Spatial ground truth: a key difference from mutation labels.}
+An important distinction between the two datasets used in this book
+concerns the nature of their ground-truth labels.
+The Zenodo--ANORAK \texttt{.mat} masks provide \emph{pixel-level
+spatial ground truth}: a board-certified pathologist examined each
+H\&E tile under the microscope and manually delineated where each
+growth pattern is located, pixel by pixel.
+The label and the image are in direct, one-to-one spatial
+correspondence, if the mask says ``this pixel is acinar,'' the
+pathologist visually confirmed acinar morphology at that exact location.
+By contrast, the TCGA mutation labels derived from MAF files
+(Section~\ref{sec:uc:tcga:maf}) are \emph{patient-level binary labels}
+with no spatial information: the MAF says ``this patient has a TP53
+missense mutation,'' but does not indicate where in the tissue the
+phenotypic effect of that mutation is visible, because the mutation
+was detected by bulk DNA sequencing of a macrodissected tissue fragment.
+This distinction has a direct consequence for the two stages of the
+pipeline:
+\begin{itemize}
+    \item \textbf{Stage~1 (Pattern classification):}
+    The model is trained with spatially precise ground truth
+    (\texttt{.mat} masks).
+    Errors at this stage are classification errors (the model assigns
+    the wrong pattern to a tile) but the ground truth itself is
+    unambiguous.
+    \item \textbf{Stage~3 (Mutation prediction):}
+    The model is trained with patient-level labels that have no spatial
+    correspondence to the image.
+    Even a perfect model cannot be spatially verified against the MAF
+    ground truth, because the MAF does not say \emph{where} in the
+    slide the mutation manifests morphologically.
+    This fundamental gap is discussed in
+    Section~\ref{sec:disc:genotype_phenotype}.
+\end{itemize}
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{ANORAK annotation scheme: integer labels in the
+\texttt{.mat} mask files and the overlay display colours used in
+Figure~\ref{fig:zenodo_overlays}.
+The \texttt{.mat} files encode pixel-level labels as integers (0--6);
+the colour mapping is applied when rendering the semi-transparent
+overlays onto the H\&E tiles.
+Background (label~0) tiles are excluded.}
+\label{tab:variant_types_patterns}
+\begin{tabular}{c l l l}
+\hline
+\textbf{Label} & \textbf{Pattern} & \textbf{Overlay colour} & \textbf{Used?} \\
+\hline
+0 & Background / other & Black (not rendered) & Excluded \\
+1 & Cribriform & Cyan & Yes \\
+2 & Micropapillary & Green & Yes \\
+3 & Solid & Dark red (maroon) & Yes \\
+4 & Papillary & Yellow & Yes \\
+5 & Acinar & Red & Yes \\
+6 & Lepidic & Blue & Yes \\
+\hline
+\end{tabular}
+\end{table}
+
+\textbf{Annotation protocol.}
+Each tile was extracted at $20\times$ magnification with a size of
+$224 \times 224$ pixels (roughly the field of view a pathologist sees
+at medium power).
+The pathologist assigned a pixel-level annotation mask
+(\texttt{.mat} file) per tile, from which a single tile-level
+label was derived by majority vote over the annotated pixels.
+In addition to the annotation masks, binary tissue segmentation masks
+were provided, delineating the neoplastic (cancerous) regions from
+background (glass, pen marks, out-of-focus areas) and non-tumour tissue
+(stroma, necrosis, inflammation).
+
+\textbf{Class distribution.}
+The dataset exhibits moderate class imbalance, as shown in
+Table~\ref{tab:dataset_config_anorak}.
+The micropapillary and cribriform classes are tied as the smallest
+(55 training tiles each), while acinar is the most represented
+(145 training tiles).
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Histological pattern distribution in the Zenodo ANORAK
+dataset as used in this book.
+Of 732 raw images in the repository, 731 have annotation masks;
+after excluding 94 \emph{none}-class tiles (background/other),
+637 are retained across the 6 ANORAK classes.
+Training-set counts ($\approx$509 tiles) are estimated from the
+stratified 80/20 split; full-dataset counts are exact.}
+\label{tab:dataset_config_anorak}
+\begin{tabular}{l r r r}
+\hline
+\textbf{Histological Pattern} &
+\textbf{Training ($\approx$509)} &
+\textbf{Full dataset (637)} &
+\textbf{\%} \\
+\hline
+Acinar & 145 & 181 & 28.4 \\
+Papillary & 100 & 125 & 19.6 \\
+Solid & 85 & 107 & 16.8 \\
+Lepidic & 69 & 86 & 13.5 \\
+Micropapillary & 55 & 69 & 10.8 \\
+Cribriform & 55 & 69 & 10.8 \\
+\hline
+\textbf{Total} & \textbf{509} & \textbf{637} & \textbf{100.0} \\
+\hline
+\end{tabular}
+\begin{flushleft}
+\footnotesize
+Split: 80/20 stratified by class (509 training, 128 test).
+Micropapillary and cribriform are the minority classes with 55
+training tiles each (10.8\%), motivating the adaptive fuzzy margin
+of FuzzyArcLoss~V2.
+Mean tiles per class: $\sim$106; range: 69--181 (acinar).
+K-fold evaluation uses all 637 tiles with 5-fold
+$\times$ 3-seed cross-validation (15 runs per method).
+\end{flushleft}
+\end{table}
+
+This limited dataset size has two important consequences: first, it
+constrains the complexity of the classification model (favouring
+parameter-efficient architectures); second, it necessitates training
+strategies that are robust to small-sample regimes, such as strong data
+augmentation and angular margin losses that enforce well-separated
+embeddings.
+
+\textbf{4-Channel input.}
+A key methodological decision, identified through systematic ablation
+(Section~\ref{sec:uc:pipeline_fixes}), was to concatenate the binary
+tissue segmentation mask as a fourth channel to the RGB input, producing
+a $224 \times 224 \times 4$ tensor.
+This spatial prior explicitly informs the model about the location of
+diagnostically relevant tissue within each tile, eliminating the need to
+learn tissue-versus-background discrimination from limited training data;
+without this mask, classification performance drops by an estimated
+15--20 percentage points across all loss functions
+(Section~\ref{sec:uc:pipeline_fixes}).
+
+\textbf{Data split.}
+An 80/20 train/test split was used, stratified by class.
+No validation set was held out; instead, model selection was performed
+based on average precision (avgPR) on the test set, monitored every
+epoch with early stopping patience, so the reported single-run scores
+are best-epoch-on-test values (Section~\ref{sec:eval:lim:design}).
+For the final K-fold evaluation (5-fold $\times$ 3 seeds = 15 runs),
+the entire dataset was used with stratified cross-validation.
+
+
+\subsection{Dataset 2: TCGA-LUAD Whole-Slide Images and Mutation Data}
+\label{sec:uc:tcga}
+
+The Cancer Genome Atlas Lung Adenocarcinoma project (TCGA-LUAD) is a
+publicly available multi-institutional genomic and histopathological
+dataset curated by the National Cancer Institute (NCI) Genomic Data
+Commons (GDC)~\cite{tcga2014luad}.
+It is the largest public resource that provides \emph{both} digitised
+histology slides and matched molecular profiling data for LUAD.
+
+\subsubsection{Whole-Slide Images}
+
+TCGA-LUAD provides formalin-fixed, paraffin-embedded (FFPE) diagnostic
+whole-slide images in Aperio SVS format.
+Each WSI was digitised at $20\times$ or $40\times$ magnification using
+scanners at contributing institutions across the United States.
+The slides are publicly accessible without controlled-access approval.
+
+From the TCGA-LUAD project on the GDC (which has expanded since its
+initial release) 687 slides from 668 unique LUAD patients were
+successfully downloaded and processed.
+Of these 668 patients, 19 contributed more than one slide (e.g.\ both a
+diagnostic DX and a tissue-sample BS section), yielding 687 slides in
+total.
+Patient-level stratification was applied throughout all cross-validation
+experiments to prevent data leakage between slides from the same patient.
+
+\textbf{Slide characteristics.}
+Each WSI contains between 5,000 and 80,000 tissue-containing tiles at
+$20\times$ magnification after background filtering (Otsu thresholding
+on the saturation channel in HSV colour space).
+The median slide contains approximately 25,000 tiles.
+Tiles were extracted at $224 \times 224$ pixels without overlap, and
+tiles with less than 50\% tissue content were discarded.
+
+
+\subsubsection{Types of Somatic Mutations}
+\label{sec:uc:tcga:variant_types}
+
+Before describing the mutation data files, a brief primer on the types
+of somatic mutations is essential for understanding how the binary
+``mutated / wild-type'' labels used throughout this book are derived.
+When a tumour acquires a change in its DNA, the functional consequence
+depends on \emph{how} the protein-coding sequence is altered.
+Table~\ref{tab:variant_types} summarises the variant classifications
+relevant to this work, ordered by frequency in the TCGA-LUAD cohort.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Somatic mutation variant classifications in the TCGA-LUAD
+MAF file.
+\emph{Non-silent} variants (top group) alter the protein product and
+are retained as positive mutation labels.
+\emph{Silent} and non-coding variants (bottom group) are excluded.
+Counts are from the first 50,000 records of the GDC Masked Somatic
+Mutation file (LUAD only).}
+\label{tab:variant_types}
+\begin{tabular}{l l l}
+\hline
+\textbf{Variant Classification} & \textbf{Effect on protein} & \textbf{Retained?} \\
+\hline
+\texttt{Missense\_Mutation} & Single amino acid substitution & Yes \\
+\texttt{Nonsense\_Mutation} & Premature stop codon (truncated protein) & Yes \\
+\texttt{Frame\_Shift\_Del} & Deletion disrupting the reading frame & Yes \\
+\texttt{Splice\_Site} & Alters mRNA splicing at exon--intron boundary & Yes \\
+\texttt{Frame\_Shift\_Ins} & Insertion disrupting the reading frame & Yes \\
+\texttt{In\_Frame\_Del} & Deletion preserving the reading frame & Yes \\
+\texttt{In\_Frame\_Ins} & Insertion preserving the reading frame & Yes \\
+\hline
+\texttt{Silent} & Synonymous; DNA changes but protein unchanged & No \\
+\texttt{Intron} & Within a non-coding intron region & No \\
+\texttt{RNA} & Non-coding RNA region & No \\
+\texttt{Splice\_Region} & Near (but not at) a splice site & No \\
+\texttt{3'UTR / 5'UTR} & Untranslated regions flanking the gene & No \\
+\hline
+\end{tabular}
+\end{table}
+
+A gene is labelled ``mutated'' for a patient if \emph{at least one}
+non-silent variant from the top group of Table~\ref{tab:variant_types}
+is detected in that gene.
+In the TCGA-LUAD cohort, \texttt{Missense\_Mutation} accounts for
+approximately 65\% of all recorded somatic variants, followed by
+\texttt{Silent} (22\%, excluded), \texttt{Nonsense\_Mutation} (5\%),
+and frameshift events (3\%).
+The dominance of missense mutations means that most ``mutated'' labels
+reflect a single amino acid change rather than a complete loss of the
+protein, an important consideration when interpreting morphological
+correlates, because the phenotypic effect of a missense mutation
+varies from negligible to severe depending on its location in the
+protein structure.
+
+
+\subsubsection{Mutation Annotation Format (MAF) Files}
+\label{sec:uc:tcga:maf}
+
+The mutation labels used throughout this book are derived from the
+Genomic Data Commons (GDC) \emph{Masked Somatic Mutation} files in
+MAF format~\cite{gdc2024maf}.
+
+\textbf{What is a MAF file?}
+A MAF file is a plain-text, tab-delimited table (not an image or
+binary format) where each row represents one somatic mutation detected
+in one patient.
+The TCGA-LUAD MAF file contains 140 columns and approximately 230\,MB
+of text.
+The columns most relevant to this book are:
+\begin{description}[leftmargin=2.5cm, style=nextline]
+    \item[\texttt{Hugo\_Symbol}] The gene name (e.g., \texttt{TP53},
+    \texttt{KRAS}).
+    \item[\texttt{Chromosome}, \texttt{Start/End\_Position}]
+    Genomic coordinates of the mutation on the GRCh38 reference genome.
+    \item[\texttt{Variant\_Classification}] The functional consequence
+    of the mutation (Table~\ref{tab:variant_types}).
+    \item[\texttt{Tumor\_Sample\_Barcode}] The TCGA patient identifier
+    (e.g., \texttt{TCGA-69-7979-\allowbreak 01A-\allowbreak 11D-\allowbreak 2184-\allowbreak 08}), from which the
+    first 12 characters (\texttt{TCGA-69-7979}) serve as the
+    patient-level key that links this mutation record to the
+    corresponding whole-slide image(s).
+    \item[\texttt{Reference/Tumor\_Seq\_Allele}] The original (normal)
+    and mutated DNA bases.
+\end{description}
+
+\textbf{Linking MAF data to histology images.}
+It is important to emphasise that MAF files contain \emph{no image
+data whatsoever}, they are purely genomic records.
+The connection between a mutation and its histological slide is
+established through the shared TCGA patient barcode: the first 12
+characters of \texttt{Tumor\_Sample\_Barcode} in the MAF file
+(e.g., \texttt{TCGA-55-7815}) match the barcode embedded in the
+whole-slide image filename
+(e.g., \texttt{TCGA-55-7815-01A-01-TS1.svs}).
+This barcode-based join produces the final analysis matrix: for each
+of the 687 slides, a binary label vector indicating which of the six
+target genes carry at least one non-silent somatic mutation.
+
+\textbf{Bioinformatics pipeline (upstream of this book).}
+The MAF file is the output of a bioinformatics pipeline that the reader
+does not need to reproduce but should understand at a high level:
+\begin{enumerate}
+    \item \textbf{Whole-exome sequencing (WXS):} DNA from each patient's
+    tumour and matched normal blood sample was sequenced, covering all
+    protein-coding regions of the genome ($\sim$2\% of total DNA).
+    \item \textbf{Variant calling (MuTect2):} Sequencing reads from
+    the tumour were compared against the normal sample to identify
+    positions where the tumour DNA differs from the patient's own
+    germline, these differences are \emph{somatic mutations},
+    acquired by the tumour during its development.
+    \item \textbf{Masking (quality filtering):} The GDC applies
+    conservative filters to remove likely false positives: variants
+    found in the general population database (dbSNP) without a COSMIC
+    match (i.e., not previously seen in cancer), variants flagged by a
+    Panel of Normals (recurrent sequencing artefacts), and variants in
+    non-coding regions.
+    The resulting ``masked'' MAF file contains only high-confidence
+    somatic mutations and is publicly available without
+    controlled-access restrictions.
+\end{enumerate}
+
+
+\subsubsection{Target Genes and Mutation Prevalence}
+\label{sec:uc:tcga:genes}
+
+Six genes were selected for mutation prediction based on their clinical
+relevance and mutation prevalence in the LUAD cohort.
+Following the inclusion criterion established by
+Coudray~et~al.~\cite{coudray2018classification} (a minimum mutation
+prevalence of 10\% to ensure sufficient positive cases for model
+training) five genes met this threshold.
+\textit{RBM10} (6.9\,\% prevalence in the benchmark cohort) was included as the
+\textsc{Low-prevalence stress test} row of
+Table~\ref{tab:gene_unified} (the floor case below the 10\,\%
+inclusion threshold) to characterise per-gene behaviour at the
+lower end of the panel's prevalence range.
+
+Table~\ref{tab:mutation_prevalence} reports the mutation counts and
+prevalence for the 505 LUAD slides (one slide per patient) on which
+the mutation benchmark was executed (\texttt{luad\_slide\_ids\_available.txt};
+Section~\ref{sec:impl:mutation:benchmark}).
+This benchmark cohort is the subset of the 687-slide inventory
+(Section~\ref{sec:uc:tcga}) that had both a complete
+CTransPath embedding file and a verified MAF record at execution time,
+with one slide retained per patient; in the full inventory the
+corresponding counts were 261 (TP53), 140 (KRAS), 98 (KEAP1),
+78 (EGFR), 68 (STK11) and 37 (RBM10) of 687.
+Each slide carries an independent binary label
+(``mutated'' or ``wild-type'') for \emph{each} of the six genes, a
+single slide can be simultaneously mutated for one gene and wild-type
+for another.
+Therefore, in each row of the table, the ``Mutated'' and ``Wild-type''
+columns sum to 505 (the total number of slides), not to the number of
+distinct mutations.
+
+\begin{table}[ht!]
+\centering
+\caption{Mutation prevalence in the TCGA-LUAD benchmark cohort
+(505 slides from 505 patients; the cohort on which all mutation
+models were trained and evaluated).
+Genes are ordered by decreasing prevalence.
+The 10\% inclusion threshold of
+Coudray~et~al.~\cite{coudray2018classification} is indicated.}
+\label{tab:mutation_prevalence}
+\begin{tabular}{l r r r l}
+\hline
+\textbf{Gene} & \textbf{Mutated} & \textbf{Wild-type} &
+\textbf{Prevalence (\%)} & \textbf{$\geq$ 10\% threshold} \\
+\hline
+\textit{TP53} & 254 & 251 & 50.3 & Yes \\
+\textit{KRAS} & 138 & 367 & 27.3 & Yes \\
+\textit{KEAP1} & 92 & 413 & 18.2 & Yes \\
+\textit{EGFR} & 74 & 431 & 14.7 & Yes \\
+\textit{STK11} & 67 & 438 & 13.3 & Yes$^{\dagger}$ \\
+\textit{RBM10} & 35 & 470 & 6.9 & $\times$ \\
+\hline
+\end{tabular}
+\begin{flushleft}
+\footnotesize
+$^{\dagger}$\textit{STK11} prevalence was 9.9\% in the 687-slide
+inventory, marginally below the 10\% threshold, and 13.3\% in the
+benchmark cohort.
+It is retained because its known association with the immune
+microenvironment (cold tumour phenotype visible in H\&E) makes it
+a clinically relevant test case, and the absolute number of positive
+cases (67) is sufficient for 5-fold cross-validation with $\approx$13
+positive cases per fold on average.
+\end{flushleft}
+\end{table}
+
+
+\subsection{Histopathology Slide Preparation and Digitalisation}
+\label{sec:uc:he_acquisition}
+
+Whole-slide images used for model training and quantitative evaluation in
+this book are derived exclusively from publicly available research
+datasets: the Zenodo ANORAK dataset for patch-level morphological
+supervision and TCGA-LUAD for case-level molecular association
+(Section~\ref{sec:uc:datasets}).
+No proprietary clinical whole-slide images obtained at external hospitals
+were used for algorithm training, testing, or quantitative analysis.
+
+Nevertheless, an understanding of the standard clinical histopathology
+workflow is essential to correctly interpret the sources of visual
+variability present in real-world H\&E images.
+Clinical observation and expert discussion at SOLCA Guayaquil (Sociedad de Lucha
+Contra el Cáncer, Ecuador) were used to contextualise the image
+formation process underlying digital histopathology.
+In routine diagnostic practice, tissue specimens are fixed in formalin
+(a preservative), embedded in paraffin wax (to make them firm enough to
+cut), sectioned into thin slices, stained with H\&E, and subsequently
+digitised using whole-slide scanners.
+
+Figure~\ref{fig:he_pipeline_solca} schematically illustrates this
+end-to-end acquisition pipeline, highlighting common sources of visual
+variability (staining intensity, scanner optics, section thickness, and
+preprocessing) that motivate the use of robust, noise-aware learning
+objectives in this book.
+
+\begin{figure}[!tp]
+  \centering
+  \includegraphics[width=\textwidth]{chapters/figures/he_workflow_solca.png}
+  \caption[Standard H\&E histopathology acquisition pipeline]{%
+      Standard clinical workflow for digital H\&E histopathology.
+      Tissue fixation and paraffin embedding are followed by sectioning,
+      haematoxylin and eosin staining, whole-slide scanning, and optional
+      image correction (stain normalisation, background removal).
+      Key sources of inter-slide variability are indicated at each stage:
+      formalin concentration and fixation time affect nuclear staining
+      intensity; section thickness affects tile contrast; scanner optics
+      and gain settings affect colour temperature.
+      These sources of variability justify the use of FuzzyArcLoss~V2's
+      adaptive margins, which reduce the penalty for tiles whose
+      morphological ambiguity arises from acquisition variation rather
+      than true class overlap.
+      Images and workflow are representative of clinical practice as
+      observed at SOLCA Guayaquil, used here for didactic and contextual
+      purposes only.}
+  \label{fig:he_pipeline_solca}
+\end{figure}
+
+\textbf{Role of SOLCA Guayaquil in this book.}
+SOLCA Guayaquil contributed domain expertise through clinical consultation and
+review of representative H\&E slide examples, informing the
+morphological descriptions in Section~\ref{sec:uc:luad_histology} and
+the clinical plausibility assessment of the attention maps
+(Section~\ref{sec:eval:interpretability}).
+No patient data from SOLCA Guayaquil enters the computational pipeline.
+
+
+\subsection{TCGA-LUAD Mutation Calls and Case-Level Linking}
+\label{subsec:tcga_mutations_linking}
+
+Genetic alteration labels (TP53, EGFR, KRAS, STK11, KEAP1, RBM10) were
+derived from somatic mutation calls provided by the TCGA-LUAD project
+via the NCI Genomic Data Commons (GDC)~\cite{gdc2024maf}.
+Mutation data were obtained in Masked Somatic Mutation MAF format, which
+aggregates high-confidence somatic variants per tumour sample.
+
+To associate genomic mutation data with histopathology images, all
+records were linked at the patient level using the TCGA submitter barcode
+convention.
+Specifically, the first 12 characters of the TCGA barcode
+(e.g., \texttt{TCGA-55-7815}) uniquely identify a patient and are shared
+across molecular and imaging modalities:
+
+\begin{equation}
+\label{eq:barcode_linking}
+\texttt{case\_barcode} = \texttt{substr(Tumor\_Sample\_Barcode,\,1,\,12)}.
+\end{equation}
+
+For WSIs, the same identifier is available as
+\texttt{cases.submitter\_id} in the GDC API or as the prefix of extended
+slide identifiers (e.g.,
+\texttt{TCGA-55-7815-01A-01-TS1.xxx})~\cite{gdc2024maf}.
+A deterministic join was performed to associate each WSI with the
+corresponding case-level mutation status.
+
+Three edge cases required explicit handling:
+\begin{enumerate}
+    \item \textbf{Multi-slide patients:} 19 patients contributed more
+    than one slide (DX + BS sections). All slides from a patient were
+    assigned to the same cross-validation fold to prevent data leakage.
+
+    \item \textbf{Missing MAF entries:} slides with no matching MAF
+    record were excluded from the analysis (all 687 slides in the
+    final cohort have a valid mutation label for all 6 genes).
+
+    \item \textbf{Ambiguous variants:} only non-silent somatic mutations
+    (Missense, Nonsense, Frame-shift, Splice-site, In-frame indels) were
+    counted as ``mutated''; synonymous variants were excluded.
+\end{enumerate}
+
+This barcode-based linkage is the standard mechanism by which TCGA
+enables integration of molecular and histopathological data across
+repositories and was verified to produce a $687 \times 6$ mutation
+label matrix with no missing values
+(Section~\ref{sec:impl:data_completeness}).
+
+
+\subsubsection{The LUAD-Only Decision}
+\label{sec:uc:tcga:luad_only}
+
+The benchmark is restricted to LUAD slides because four of the six
+target genes (\textit{EGFR}, \textit{KRAS}, \textit{STK11},
+\textit{RBM10}) are almost exclusively LUAD-associated, with near-zero
+prevalence in lung squamous cell carcinoma (LUSC).
+Pooling LUAD with LUSC would let LUSC slides act as morphologically
+distinct ``easy negatives'' for these genes: the classifier could
+separate LUSC from LUAD-mutant by overall histology rather than by
+mutation-associated features \emph{within} adenocarcinoma, inflating
+AUROC without testing the within-LUAD discrimination that is
+clinically relevant.
+The remaining two genes (\textit{TP53}, \textit{KEAP1}) are mutated
+in both subtypes, but mixing cohorts to support them would compromise
+the four LUAD-specific genes that constitute the more challenging
+prediction task.
+
+The LUAD-only inventory ($N = 687$ slides, 668 patients), and the
+505-slide one-per-patient benchmark cohort drawn from it
+(Section~\ref{sec:uc:tcga:genes}), therefore
+represent a harder but more clinically relevant benchmark.
+All results reported in this book are based on the LUAD-only
+analysis.
+
+
+\subsection{Potential External Validation Cohorts}
+\label{sec:uc:external}
+
+Three additional public datasets were identified for potential external
+validation in future work.
+Table~\ref{tab:external_cohorts} summarises their key characteristics.
+
+\begin{itemize}
+    \item \textbf{CPTAC-3 LUAD} ($\sim$111 patients): The Clinical
+    Proteomic Tumor Analysis Consortium Phase~3. Multi-institutional
+    cohort from the United States with whole-exome sequencing and SVS
+    slides available through the GDC.
+
+    \item \textbf{APOLLO-LUAD} ($\sim$87 patients): The Applied
+    Proteogenomics OrganizationaL Learning and Outcomes consortium.
+    A Department of Defence/Veterans Affairs network with whole-genome
+    sequencing and proteogenomic characterisation.
+
+    \item \textbf{CDDP\_EAGLE-1} ($\sim$31 LUAD patients): An Italian
+    cohort from the Environment And Genetics in Lung cancer Etiology
+    study, collected from hospitals in Lombardy (2002--2005).
+    Provides geographic and ethnic diversity not present in TCGA.
+\end{itemize}
+
+\begin{table}[ht!]
+\centering
+\caption{External LUAD cohorts with public WSIs and mutation data
+identified for future validation.}
+\label{tab:external_cohorts}
+\begin{tabular}{l r l l l}
+\hline
+\textbf{Cohort} & \textbf{$N$ (approx.)} & \textbf{Sequencing} &
+\textbf{Origin} & \textbf{Source} \\
+\hline
+CPTAC-3 LUAD & 111 & WXS & Multi-site, USA & GDC \\
+APOLLO-LUAD & 87 & WGS & DoD/VA, USA & GDC/TCIA \\
+CDDP\_EAGLE-1 & 31 & WGS/WXS & Lombardy, Italy & GDC \\
+\hline
+\textbf{Total external} & \textbf{229} & & & \\
+\hline
+\end{tabular}
+\end{table}
+
+Together, these cohorts add approximately 229 patients to the 668
+TCGA-LUAD patients in the inventory of this book (505 of whom enter
+the mutation benchmark), bringing the total publicly available LUAD data with
+both WSIs and mutation annotations to approximately \textbf{897 cases}.
+No additional public sources with both modalities were identified after
+exhaustive search.
+
+\paragraph{Why external cohorts are not incorporated in this book.}
+Despite their availability, the three external cohorts were not
+incorporated into the benchmark experiments for three reasons:
+pooling all public cohorts yields $\sim$897 slides, still two orders of
+magnitude below proprietary state-of-the-art systems such as CHIEF
+(60,530 slides~\cite{wang2024chief}) and GigaPath
+($\sim$1.3 billion tiles~\cite{xu2024gigapath}), so the scale gain does
+not change the data scarcity constraint that motivates the methodology
+of this book;
+combining cohorts from different scanners and staining protocols
+introduces batch effects requiring normalisation beyond the scope of
+this work;
+and the variant-calling pipelines of CPTAC-3, APOLLO, and EAGLE differ
+from the TCGA MAF format, requiring bioinformatic harmonisation that
+falls outside the histopathology focus of this book.
+
+%% FROM THESIS Section 3.5: The Data Scarcity Challenge
+% ============================================================================
+\section{The Data Scarcity Challenge}
+\label{sec:uc:data_scarcity}
+% ============================================================================
+
+A defining characteristic of this use case, and a central motivation
+for the fuzzy-logic-based methodology, is the severe limitation in
+available data relative to the state of the art.
+
+\subsection{Scale Comparison with the Literature}
+\label{sec:uc:data_scarcity:comparison}
+
+Table~\ref{tab:data_scale} compares the data available for this book
+with the datasets used by leading studies.
+The gap is on the order of $\Delta\log_{10}(N) \approx 2$:
+from $\sim 700$ public WSIs available to this book to
+$\sim 6 \times 10^4$ proprietary slides
+($\sim 1.3 \times 10^9$ tiles) used by current foundation models, a
+two-order-of-magnitude difference that is \emph{not closable} through
+additional data collection within the scope of this work.
+This gap is the \textbf{operational definition of ``data scarcity''}
+used in the rest of this book, and the corresponding methodological
+response is the central hypothesis $\mathbf{H}$ stated in
+Section~\ref{sec:uc:central_hypothesis}.
+
+\begin{table}[ht!]
+\centering
+\caption{Data scale comparison. Proprietary datasets are inaccessible to
+external researchers.}
+\label{tab:data_scale}
+\begin{tabular}{l r l l}
+\hline
+\textbf{Study / Dataset} & \textbf{Patients} & \textbf{Data access} &
+\textbf{Source} \\
+\hline
+\textbf{This book} & \textbf{505} (668 in inventory) & \textbf{Public} &
+\textbf{TCGA-LUAD} \\
+\hline
+Coudray et al.~\cite{coudray2018classification} & 382 & Public & TCGA-LUAD \\
+Saldanha et al.~\cite{saldanha2023npj} & 676 & Public & TCGA + CPTAC \\
+Tomita et al.~\cite{tomita2022tranon} & 343 & Mixed & DHMC + CPTAC-3 \\
+GAMIL~\cite{gamil2025diagpath} & 2,221 & Proprietary & Chinese hospitals \\
+Zhao / DeepGEM~\cite{zhao2025deepgem} & 3,637 & Proprietary & 16 Chinese hospitals \\
+Campanella / EAGLE~\cite{campanella2025eagle} & 8,461 & Proprietary & Microsoft + hospitals \\
+Wang / CHIEF~\cite{wang2024chief} & 60,530 & Proprietary & Hospital networks \\
+Xu / GigaPath~\cite{xu2024gigapath} & $\sim$1.3B tiles & Proprietary & Providence Health \\
+\hline
+\end{tabular}
+\end{table}
+
+
+\subsection{Implications: Why This Use Case Demands the Methodology of Chapters~\ref{book:fuzzyarcloss}--\ref{book:mil}}
+\label{sec:uc:data_scarcity:implications}
+
+The data scarcity quantified above is not just a difficulty, it is
+the \emph{driver} of three concrete design constraints, each
+addressed by one of the artefacts of
+Section~\ref{sec:uc:artifact_vision}.
+
+\textbf{(i)~Parameter efficiency at the tile level.}
+With approximately $637/6 \approx 106$ tiles per class in the ANORAK
+training set, the pattern classifier cannot afford the parameter
+budget of standard sub-centre or prototype-rich variants;
+this constraint motivates the single-prototype-per-class design of
+\textbf{FuzzyArcLoss V2} ($6 \times 512 = 3{,}072$ prototype
+parameters) over heavier alternatives such as V3 SubCentres
+(12{,}288 parameters at four sub-centres per class).
+
+\textbf{(ii)~Structured priors at the slide level.}
+With only 101 slides per held-out fold
+($505 / 5 = 101$) under 5-fold patient-stratified
+cross-validation, an embedding-only aggregator must rediscover all
+morphology--genotype associations from data;
+the explicit injection of fuzzy pattern probabilities
+$\mathbf{p}_i$ as a separate channel encodes the existing medical
+knowledge so that the model does not have to rediscover, e.g.~that
+solid morphology is enriched in \textit{TP53}-mutant tumours.
+This is the design rationale for \textbf{Pattern-Informed ABMIL} and
+\textbf{Fuzzy Choquet MIL}.
+
+\textbf{(iii)~Variance-aware evaluation.}
+With $\sim 137$ slides per held-out fold, single-split AUROC estimates are
+high-variance ($\sigma_{\mathrm{AUROC}} \approx 0.05$--$0.10$ in
+practice).
+Reliable comparison therefore requires stratified $K$-fold
+cross-validation with paired statistical tests and effect-size
+reporting rather than headline AUROC differences, the evaluation
+protocol adopted in Chapters~\ref{book:fuzzyarcloss} and~\ref{book:mil}.
+
+%% FROM THESIS Section 5.2: Data Acquisition and Preprocessing
+% ============================================================================
+\section{Data Acquisition and Preprocessing}
+\label{sec:impl:data}
+% ============================================================================
+
+The data acquisition follows the logical order of the pipeline
+(Figure~\ref{fig:implementation_pipeline}):
+first, the Zenodo--ANORAK tile dataset is obtained to train the pattern
+classifier (Artefact~1);
+then, TCGA-LUAD whole-slide images and MAF mutation labels are downloaded
+as the target dataset for mutation prediction (Artefacts~2 and~3);
+finally, the TCGA slides are tiled and quality-filtered before inference.
+
+
+\subsection{Zenodo--ANORAK Pattern Tile Dataset}
+\label{sec:impl:data:zenodo}
+
+The tile-level pattern classification training data were downloaded from
+the Zenodo data repository (DOI: \texttt{10.5281/zenodo.10016027}),
+originally published alongside the ANORAK model for LUAD growth pattern
+grading~\cite{anorak2024}.
+The download comprises three components
+(described in detail in Section~\ref{sec:uc:zenodo}):
+\begin{itemize}
+    \item \textbf{H\&E image tiles} (732 PNG/JPG files at
+    $224 \times 224$ pixels, $20\times$ magnification).
+    \item \textbf{Pixel-level annotation masks} (731 MATLAB
+    \texttt{.mat} files; one image lacks a mask), each containing an
+    integer matrix where every pixel carries a growth pattern class
+    label (0--6; see Table~\ref{tab:variant_types_patterns}).
+    The tile-level class label is derived by majority vote over
+    annotated pixels.
+    The binary tissue segmentation mask used as the 4th input
+    channel (Section~\ref{sec:uc:pipeline_fixes}) is extracted
+    from these \texttt{.mat} files by thresholding non-zero pixels.
+    \item \textbf{Colour-coded annotation overlays} (PNG files)
+    used for visual verification during development but not for
+    model training.
+\end{itemize}
+
+The class mapping from \texttt{.mat} integer labels to the
+ANORAK pattern taxonomy follows the official Zenodo documentation
+(Section~\ref{sec:uc:zenodo}).
+
+Of the 732 raw images, 731 have annotation masks.
+After excluding 94 tiles labelled as class~0 (background/other),
+the final training set comprises \textbf{637 tiles across 6 ANORAK
+classes} (including cribriform, label~1;
+Table~\ref{tab:dataset_config_anorak}).
+These 637 tiles are used exclusively to fine-tune the CTransPath
+backbone with FuzzyArcLoss~V2 (Section~\ref{sec:impl:pattern});
+they are \emph{not} part of the TCGA-LUAD mutation prediction dataset.
+
+
+\subsection{TCGA-LUAD Slide Download}
+\label{sec:impl:data:download}
+
+Whole-slide images were downloaded from the NCI Genomic Data Commons (GDC)
+using the GDC Data Transfer Tool and custom Python scripts that query the
+GDC REST API.
+The download pipeline performs the following steps:
+
+\begin{enumerate}
+    \item \textbf{Query the GDC API} for diagnostic whole-slide images
+    from the TCGA-LUAD project. The query restricts results to SVS-format
+    files classified as diagnostic slides, excluding frozen-section and
+    tissue-slide images that are unsuitable for morphological analysis.
+    \item \textbf{Deduplicate} by selecting one slide per patient,
+    preferring primary tumour samples (sample type code \texttt{01A})
+    over recurrence or metastasis.
+    Note that 19 patients in the final cohort retained more than one slide
+    (e.g.\ both a diagnostic DX and a tissue-sample BS section); all such
+    slides were included to maximise the usable dataset.
+    \item \textbf{Download} each SVS file via the GDC data endpoint with
+    retry logic (exponential backoff, maximum 5 retries).
+    \item \textbf{Verify} file integrity by checking that each downloaded
+    file opens successfully with OpenSlide.
+\end{enumerate}
+
+The complete TCGA-LUAD slide collection comprises \textbf{687} successfully
+downloaded and verified SVS files from \textbf{668} unique patients,
+totalling approximately 680\,GB of storage.
+
+\subsection{Mutation Data Acquisition}
+\label{sec:impl:data:maf}
+
+Masked Somatic Mutation MAF files were downloaded from the GDC for the
+TCGA-LUAD project (format and variant types described in
+Section~\ref{sec:uc:tcga:variant_types}).
+The MAF processing pipeline
+extracts the following information per case:
+
+\begin{enumerate}
+    \item Parse the MAF file (tab-delimited, one variant per row).
+    \item Filter to non-silent (protein-altering) variants by retaining
+    only those rows whose variant classification indicates a functional
+    consequence: missense mutations, nonsense mutations, frameshift
+    insertions and deletions, splice-site variants, and in-frame
+    insertions and deletions. Silent (synonymous) variants are
+    excluded because they do not alter the protein product.
+    \item Extract the TCGA barcode from \texttt{Tumor\_Sample\_Barcode}
+    (first 12 characters: \texttt{TCGA-XX-XXXX}).
+    \item For each target gene $g \in \mathcal{G}$, set $Y^{(g)} = 1$ if
+    at least one non-silent variant exists in that gene for the case,
+    else $Y^{(g)} = 0$.
+    \item Output a binary mutation label matrix: rows = cases, columns
+    = genes.
+\end{enumerate}
+
+The resulting label matrix has dimensions $668 \times 6$
+(all LUAD patients with available WSIs in the GDC, noting that the
+GDC cohort has expanded since the initial release).
+This matrix is joined to the slide inventory (687 slides from 668 patients)
+to produce the final analysis dataset, with patient-level keys used to
+handle the 19 patients contributing multiple slides.
+
+\subsection{Tile Extraction}
+\label{sec:impl:data:tiling}
+
+The tiling pipeline processes each SVS file as follows:
+
+\begin{enumerate}
+    \item \textbf{Read the WSI} at $20\times$ magnification using OpenSlide.
+    If the native magnification differs from $20\times$, the appropriate
+    pyramid level is selected and rescaled.
+    \item \textbf{Generate a tissue mask} using Otsu thresholding on a
+    greyscale thumbnail, followed by H\&E hue verification and
+    morphological cleanup (details in
+    Section~\ref{sec:impl:data:tile_filtering}).
+    \item \textbf{Extract tiles} of $224 \times 224$ pixels from
+    tissue-containing regions, discarding tiles with $< 50\%$ tissue
+    content.
+    \item \textbf{Save tile coordinates} (not images) to avoid disk space
+    explosion. Tiles are read on-the-fly during embedding extraction using
+    the stored coordinates and the original SVS file.
+\end{enumerate}
+
+Across 687 slides, the pipeline identified approximately 17 million tiles
+(median: $\sim$25{,}000 per slide; range: 5{,}000--80{,}000).
+
+
+\subsection{Tile Quality Filtering}
+\label{sec:impl:data:tile_filtering}
+
+Not all tiles extracted from a WSI contain diagnostically relevant
+tissue.
+Whole-slide images routinely include background glass, pen markings
+from pathologists, tissue folds, mounting medium residue, and scanner
+artefacts.
+If these tiles are passed to the pattern classifier or embedding
+extractor, they introduce noise that degrades both pattern composition
+estimates and downstream mutation predictions.
+A multi-stage filtering pipeline rejects non-tissue tiles before any
+model inference occurs.
+Figure~\ref{fig:tile_filtering_pipeline} provides an overview of the
+three-stage pipeline.
+
+\begin{figure}[!tp]
+\centering
+\includegraphics[width=0.92\textwidth]{chapters/figures/tile_filtering_pipeline.png}
+\caption[Three-stage tile filtering pipeline]{%
+    Three-stage tile filtering pipeline from WSI to accepted tissue
+    tiles.
+    \textbf{Stage~0} generates a global tissue mask via Otsu
+    thresholding on a low-resolution thumbnail, rejecting 60--70\%
+    of tile candidates (glass, non-tissue).
+    \textbf{Stage~1} applies per-tile quality checks (brightness,
+    texture, saturation, H\&E hue compatibility).
+    \textbf{Stage~2} (clinical slides only) applies colour-specific
+    filters for pen markers, labels, and non-H\&E artefacts.
+    On the representative case TCGA-49-AAR9, 8{,}468 of 22{,}692
+    tile candidates (37\%) pass all filters.}
+\label{fig:tile_filtering_pipeline}
+\end{figure}
+
+\subsubsection{Stage 0: Global Tissue Mask (Otsu Thresholding)}
+
+Before individual tiles are read, a binary tissue mask is computed on a
+low-resolution thumbnail (1/32 of the full WSI dimensions):
+
+\begin{enumerate}
+    \item The thumbnail is converted to greyscale by averaging the RGB
+    channels.
+    \item Otsu's method~\cite{otsu1979threshold}, an automatic
+    thresholding algorithm that selects the intensity value maximising
+    the between-class variance of the resulting two pixel
+    groups, determines an optimal intensity threshold $t^{*}$ that
+    separates tissue (dark/coloured) from glass (white).
+    \item Pixels with intensity $< t^{*}$ are tentatively marked as
+    tissue.
+    \item Two refinements are applied:
+    \begin{itemize}
+        \item Very dark pixels (intensity $< 80$) are excluded, these
+        typically correspond to ink marks on glass rather than stained
+        tissue.
+        \item An H\&E hue check retains only pixels whose colour is
+        consistent with eosin (pink, $R > G$) or haematoxylin (purple,
+        $R \approx B > G$), rejecting non-H\&E colours such as blue
+        pen ink or green marker.
+    \end{itemize}
+    \item The resulting mask is downsampled to tile-grid resolution.
+    Tile candidates that fall outside the mask are skipped without
+    reading from the WSI file, which significantly reduces I/O.
+\end{enumerate}
+
+\subsubsection{Stage 1: Per-Tile Brightness, Texture and Colour Checks}
+
+Each tile that passes the global mask is subjected to pixel-level
+quality checks:
+
+\begin{description}
+    \item[Background rejection.]
+    Tiles where fewer than 15\% of pixels have greyscale intensity
+    $< 220$ are discarded as predominantly white background.
+
+    \item[Very dark tile rejection.]
+    Tiles where $> 30\%$ of pixels have intensity $< 50$ are
+    discarded, these correspond to scanning artefacts, out-of-focus
+    regions, or residual ink.
+
+    \item[Tissue fold detection.]
+    Tissue folds produce unnaturally dark, double-stained regions.
+    Tiles are rejected if $> 40\%$ of pixels have intensity $< 100$,
+    or if the mean greyscale is below 120 with $> 25\%$ of pixels
+    below 100.
+
+    \item[Low texture rejection.]
+    Real tissue exhibits high intensity variance due to the mix of
+    nuclei, stroma, and glandular lumina.
+    Tiles with greyscale standard deviation $< 12$ are rejected as
+    featureless (empty lumina, glass, mounting medium).
+
+    \item[Low saturation rejection.]
+    Tiles with mean saturation $< 0.03$ in the HSV colour space
+    (Hue--Saturation--Value, which separates chromatic content from
+    brightness) lack meaningful staining and are rejected.
+
+    \item[H\&E hue compatibility.]
+    A per-tile hue filter verifies that at least 30\% of pixels are
+    compatible with H\&E staining: pink ($R > G$, $R > B - 30$,
+    saturation $> 0.03$), purple ($B > G$, $R > G - 15$,
+    saturation $> 0.03$), or pale tissue (greyscale $> 180$,
+    saturation $< 0.15$).
+    This filter catches pen-ink tiles and non-H\&E special stains
+    that pass brightness checks because they are neither white nor
+    dark, while tolerating lightly stained tissue.
+\end{description}
+
+For the TCGA benchmark, Stages~0 and~1 are sufficient because the
+curated slides contain no pen markings.
+An additional Stage~2 (pen marker and artefact rejection) is applied
+in the LCHAI~v2.0 clinical deployment to handle hospital slides with
+pathologist annotations; it is described in
+Section~\ref{sec:impl:lchai:pen_filters}.
+
+\paragraph{Impact on downstream performance.}
+The filtering pipeline typically rejects 15--25\% of tile candidates
+on curated TCGA slides.
+By removing non-tissue tiles, the pattern composition estimates
+become more accurate (no background tiles classified as a histological
+pattern), and the attention mechanism in Artefacts~2 and~3 operates on
+a cleaner bag of instances, reducing noise in mutation predictions.
+
+%% FROM THESIS Section 4.1: Tile-Level Preprocessing and Feature Extraction
+% ============================================================================
+\section{Tile-Level Preprocessing and Feature Extraction}
+\label{sec:meth:tile_pipeline}
+% ============================================================================
+
+The tile-level pipeline transforms a whole-slide image into a set of feature representations suitable for downstream classification and aggregation.
+This pipeline is shared by all experimental conditions and consists of four stages.
+
+\subsection{Tissue Detection and Tiling}
+\label{sec:meth:tiling}
+
+Given a WSI in Aperio SVS format, tissue regions are segmented from the glass background using Otsu thresholding~\cite{otsu1979threshold} on the saturation channel of the HSV colour space.
+Connected components smaller than $64 \times 64$ pixels at the target magnification are discarded as debris.
+The remaining tissue area is partitioned into non-overlapping tiles of $224 \times 224$ pixels at $20\times$ magnification (approximately $0.50\,\mu\text{m/pixel}$).
+Tiles with less than 50\% tissue content (measured as the fraction of foreground pixels after thresholding) are excluded.
+
+For a typical LUAD slide, this process yields between 5{,}000 and 80{,}000 tiles, with a median of approximately 25{,}000.
+Let $\mathcal{T}_s = \{t_1, t_2, \ldots, t_{N_s}\}$ denote the set of $N_s$ tiles extracted from slide $s$.
+
+\subsection{Feature Extraction with CTransPath}
+\label{sec:meth:ctranspath_extraction}
+
+Each tile $t_i \in \mathbb{R}^{224 \times 224 \times 3}$ is passed through the CTransPath encoder~\cite{wang2022ctranspath}, a hybrid CNN--Swin Transformer model pretrained on approximately 15 million histopathology tiles with a semantically relevant contrastive learning objective.
+The encoder produces a 768-dimensional feature vector from its backbone:
+\begin{equation}
+\label{eq:ctranspath_backbone}
+\mathbf{e}_i^{\text{raw}} = f_{\text{CTransPath}}(t_i) \in \mathbb{R}^{768}.
+\end{equation}
+
+A learned linear projection head, fine-tuned during the pattern classification training on the Zenodo dataset~\cite{anorak2024}, compresses the representation to 512 dimensions:
+\begin{equation}
+\label{eq:projection}
+\mathbf{x}_i = \mathbf{W}_{\text{proj}} \, \mathbf{e}_i^{\text{raw}} + \mathbf{b}_{\text{proj}} \in \mathbb{R}^{512},
+\end{equation}
+where $\mathbf{W}_{\text{proj}} \in \mathbb{R}^{512 \times 768}$ and $\mathbf{b}_{\text{proj}} \in \mathbb{R}^{512}$ are the projection parameters.
+This 512-dimensional embedding serves as the primary tile-level representation throughout the pipeline.
+
+\textbf{Intuitive interpretation of the embedding.}
+Each of the 512 dimensions does not correspond to a single named
+feature; instead, the vector as a whole encodes morphological
+properties visible in the tile: nuclear size, shape and chromatin
+texture; glandular lumen formation and architecture; stromal density
+and fibrosis; cell spatial arrangement; and staining intensity
+gradients (see Section~\ref{sec:bg:ctranspath} for details).
+Unlike the six explicit pattern probabilities $\mathbf{p}_i$, which
+carry clinically labelled meaning, the embedding captures a much
+richer but less directly interpretable set of visual features.
+This distinction is central to the SHAP
+decomposition~\cite{lundberg2017shap}
+(Section~\ref{sec:meth:interp:shap}), where the relative contribution
+of the
+512 embedding dimensions versus the 6 pattern dimensions reveals
+whether the model relies on interpretable domain knowledge or on
+opaque visual features for each gene.
+
+\textbf{Rationale for 512 dimensions.}
+The projection from 768 to 512 dimensions is not merely a
+dimensionality reduction: the projection head
+$(\mathbf{W}_{\text{proj}}, \mathbf{b}_{\text{proj}})$ was trained
+\emph{jointly} with the FuzzyArcLoss~V2 classifier on the Zenodo
+dataset~\cite{anorak2024}, meaning the 512 output dimensions were optimised specifically
+to separate the six LUAD histological patterns on the angular
+hypersphere.
+The resulting embedding space is therefore \emph{pattern-oriented}:
+its geometry reflects the angular separation of the six histological
+classes rather than the generic histopathological features of the
+pretrained CTransPath backbone.
+Consequently, the 512-d projected embedding is more informative
+for the downstream mutation prediction task than the raw 768-d
+CTransPath output, because it concentrates representational capacity
+on the morphological distinctions most relevant to lung adenocarcinoma.
+While the literature uses embedding dimensions ranging from 512
+(CTransPath~\cite{wang2022ctranspath}) to 2048 (RetCCL~\cite{wang2023retccl}), the lower
+dimensionality is additionally advantageous under data scarcity
+because it reduces the risk of overfitting in downstream models
+operating on $\sim$687 slides.
+
+\subsection{4-Channel Input with Tissue Mask}
+\label{sec:meth:mask_channel}
+
+For the pattern classification task (Artefact~1), the RGB tile is augmented with a binary tissue segmentation mask as a fourth input channel:
+\begin{equation}
+\label{eq:4channel}
+\hat{t}_i = [t_i^{\text{RGB}} \,\|\, t_i^{\text{mask}}] \in \mathbb{R}^{224 \times 224 \times 4},
+\end{equation}
+where $t_i^{\text{mask}} \in \{0, 1\}^{224 \times 224}$ indicates diagnostically relevant tissue regions (as opposed to glass background, pen marks, or out-of-focus areas).
+
+This spatial prior explicitly informs the classifier about which regions of the tile contain diagnostic tissue, eliminating the need to learn background versus tissue discrimination from the limited training set.
+Ablation experiments (Section~\ref{sec:uc:pipeline_fixes}) demonstrated that without this mask channel, classification performance drops by an estimated 15--20 percentage points across all loss functions, confirming the tissue mask as a necessary pipeline component.
+
+The first convolutional layer of the CTransPath backbone, originally designed for 3-channel input, is adapted to accept 4 channels by expanding the input convolution kernel weights.
+The additional channel weights are initialised as the mean of the three RGB channel weights, preserving the pretrained feature extraction for the RGB channels while allowing the network to learn the mask signal during fine-tuning.
+
+\textbf{Training vs.\ inference mask source.}
+During training on the Zenodo--ANORAK dataset~\cite{anorak2024}, the
+tissue mask is derived from the expert-annotated \texttt{.mat} files
+by thresholding non-zero pixels.
+During inference on TCGA whole-slide images, no expert masks are
+available; the tissue mask is instead generated automatically via
+Otsu thresholding~\cite{otsu1979threshold} on the saturation channel
+of the HSV colour space.
+Both masks encode the same binary semantic information
+(tissue~$= 1$, background~$= 0$), and Otsu-based tissue
+segmentation is the standard approach in computational
+pathology~\cite{janowczyk2016deep}.
+The quality difference between expert-derived and Otsu-derived masks
+is minimal for tissue-versus-background discrimination (as opposed
+to pattern classification), and the model is exposed to automatically
+generated masks during TCGA embedding extraction, ensuring
+consistency between the feature space used for training and inference.
+
+%% FROM THESIS Section 2.3: Representation Learning for Computational Pathology
+% ============================================================================
+\section{Representation Learning for Computational Pathology}
+\label{sec:bg:representation}
+% ============================================================================
+
+Representation learning (the automated discovery of feature representations from raw data) is the computational engine that enables mutation prediction from histological images.
+This section reviews the progression from supervised convolutional architectures to self-supervised pathology foundation models.
+
+\subsection{Convolutional Neural Networks in Pathology}
+\label{sec:bg:cnn}
+
+Convolutional neural networks (CNNs) have been the dominant architecture in computational pathology since the mid-2010s~\cite{litjens2017survey}.
+Architectures such as ResNet~\cite{he2016deep}, Inception~\cite{szegedy2016rethinking}, and EfficientNet~\cite{tan2019efficientnet} learn hierarchical feature representations through stacked convolutional layers, with early layers capturing edges and textures and deeper layers encoding complex morphological structures.
+
+In the context of mutation prediction, Coudray~et~al.~\cite{coudray2018classification} trained an Inception-v3 network end-to-end on H\&E tiles with direct mutation labels.
+Each tile was independently classified as mutant or wild-type, and slide-level predictions were obtained by averaging tile-level probabilities.
+This approach achieved strong performance but offered limited interpretability: the network learned internal features optimised for mutation discrimination without any explicit correspondence to recognised histological entities.
+
+\subsection{Vision Transformers and Self-Supervised Pretraining}
+\label{sec:bg:vit}
+
+The introduction of the Vision Transformer (ViT)~\cite{dosovitskiy2021image} marked a paradigm shift in image representation.
+Rather than local convolutions, ViT partitions an image into fixed-size patches, embeds them linearly, and processes them through a stack of self-attention layers.
+Self-attention enables global context modelling from the first layer, making transformers particularly suited to histopathology, where tissue architecture (the spatial arrangement of cells and glands) carries diagnostic information.
+
+The Swin Transformer~\cite{liu2021swin} addresses the quadratic complexity of full self-attention by restricting attention to local windows that shift across layers, achieving a hierarchical representation with linear computational cost relative to image size.
+This architectural efficiency is critical for pathology, where tile counts per slide can exceed $10^4$.
+
+\subsection{CTransPath: A Pathology-Specific Foundation Model}
+\label{sec:bg:ctranspath}
+
+CTransPath~\cite{wang2022ctranspath} is a hybrid convolutional-transformer model pretrained on approximately 15 million histopathology image tiles from The Cancer Genome Atlas (TCGA)~\cite{tcga2014luad} and the Pathology AI Platform (PAIP) using a semantically relevant contrastive learning objective.
+Its architecture combines a CNN stem for local feature extraction with Swin Transformer blocks for global context modelling.
+
+The pretraining objective is a modified contrastive loss that pulls together semantically similar tiles (from the same tissue region or cancer type) while pushing apart dissimilar ones.
+This produces a 768-dimensional embedding per tile that captures both fine-grained cytological features and coarser architectural patterns.
+
+\textbf{What the embedding encodes.}
+Although the 768 numbers lack individual human-readable labels,
+the contrastive pretraining forces them to encode the visual features
+that distinguish one tissue region from another.
+In practical terms, these dimensions collectively represent
+morphological properties that a pathologist would recognise:
+nuclear size, shape and chromatin texture;
+glandular architecture and lumen formation;
+stromal composition and fibrosis;
+cell density and spatial arrangement;
+and staining intensity gradients.
+The embedding is therefore a compact numerical summary of
+\emph{how the tissue looks} in each tile, expressed in a form that
+downstream models can process.
+This distinction is important because, unlike the six explicit pattern
+features (Section~\ref{sec:meth:pattern:problem}), the embedding
+captures a much richer, but less interpretable, set of
+morphological details that are not tied to any predefined category.
+
+Crucially, CTransPath is \emph{not} trained with mutation labels; its representations are general-purpose histopathological features that can be adapted to downstream tasks through fine-tuning or feature extraction.
+
+In this book, CTransPath serves as the tile-level feature extractor.
+The 768-dimensional output is further projected through a learned linear layer to a 512-dimensional embedding space where the FuzzyArcLoss V2 classifier operates.
+This projection was optimised during fine-tuning on the Zenodo expert-annotated dataset for the six LUAD histological patterns described in Section~\ref{sec:uc:luad_histology}.
+
+\subsection{Other Foundation Models in Pathology}
+\label{sec:bg:foundation}
+
+The landscape of pathology foundation models has expanded rapidly.
+CHIEF~\cite{wang2024chief} was pretrained on over 60,000 slides using both unsupervised and weakly supervised objectives and demonstrated AUROC $>0.70$ for EGFR prediction in LUAD across independent test sets.
+GigaPath~\cite{xu2024gigapath} leveraged approximately 1.3 billion pathology image tiles from the Providence health system, achieving state-of-the-art performance across 18 pathology tasks.
+UNI~\cite{chen2024uni} trained a ViT-Large on over 100,000 WSIs from Mass General Brigham, producing embeddings that generalise across cancer types.
+RetCCL~\cite{wang2023retccl}, based on ResNet-50 with a retention-based contrastive objective, produces 2048-dimensional embeddings and was used by Saldanha~et~al.~\cite{saldanha2023npj} for pan-cancer mutation prediction; in LUAD their main text highlights EGFR (externally validated AUROC $0.76 \pm 0.03$ on CPTAC), and their Supplementary Data~1 reports TP53 at 0.66 and EGFR at 0.60 under cross-validation on TCGA.
+
+These models share a common paradigm: large-scale self-supervised pretraining followed by task-specific fine-tuning or direct feature extraction.
+The performance differences among them correlate strongly with the scale and composition of the pretraining dataset~\cite{foundationbenchmark2025natcomm}, rather than with architectural innovations.
+This observation informs a key argument of this book: with limited data, methodological innovation (specifically, the incorporation of domain knowledge through fuzzy logic) may yield returns that additional data scale alone cannot provide.
+
+\paragraph{Backbone selection rationale.}
+Histological patterns are strongly multi-modal within the same semantic
+class due to staining variation, scanner differences, artifacts,
+magnification effects, and transitional morphology.
+Foundation models (UNI, UNI2-h~\cite{chen2024uni}) provide strong priors
+for texture and structure, while domain-specific histology backbones
+(CTransPath) better match LUAD statistics.
+This book uses CTransPath as the primary encoder, with its 768-d output
+projected to a 512-d embedding space optimised jointly with FuzzyArcLoss~V2
+for the six LUAD growth patterns.
+Extension to UNI/UNI2-h embeddings is identified as a medium-term future
+direction (Section~\ref{sec:disc:future:medium}): if the Fuzzy Choquet MIL
+achieves competitive performance with a 21-parameter interpretable
+fuzzy measure (within a hybrid architecture of $\sim$266{,}000 total
+parameters) on foundation model embeddings, this would confirm the
+value of the fuzzy aggregation mechanism independently of the encoder.
+
+%% FROM THESIS Section 5.9: Data Ethics and Institutional Contributions
+\section{Data Ethics and Institutional Contributions}
+\label{sec:impl:ethical}
+ 
+This research was conducted with expert consultation from the Society for
+the Fight Against Cancer of Ecuador
+(SOLCA Guayaquil\footnote{\url{https://www.solca.med.ec}}), a non-profit
+organisation founded in 1951 and officially mandated by the Ecuadorian
+State to lead national cancer control efforts.
+ 
+\textbf{No patient-identifiable data were used in this book.}
+All data used for model training and evaluation derive from publicly
+available research datasets (Zenodo ANORAK, TCGA-LUAD via GDC) that
+carry their own open-access data use agreements.
+No patient was contacted, and no clinical records, tissue samples or
+images from any hospital were used; no patient-level ethical review was
+therefore applicable to the computational work.
+ 
+The author gratefully acknowledges the Hospital Fribourgeois (HFR),
+Switzerland, and in particular Dr~Alessandra Curioni Fontecedro, Head
+of Medical Oncology at HFR, for expert clinical review, oncological
+insight, and critical feedback that contributed to the clinical
+coherence and interpretation of the results presented in this book.
+ 
+SOLCA Guayaquil's contribution includes contextual expert consultation
+(Section~\ref{sec:uc:he_acquisition}) and a preliminary pathologist
+validation of LCHAI~v2.0 tile-level pattern predictions on five TCGA
+slides (Section~\ref{sec:eval:pattern:confusion}), providing an
+independent clinical assessment of the pattern classifier's
+performance on out-of-distribution data.
+No patient records, tissue samples, or proprietary clinical data from
+SOLCA Guayaquil were used in this book.
+
+%% FROM THESIS Section 3.9: Experimental Design: Six Conditions and Six Genes
+% ============================================================================
+\section{Experimental Design: Six Conditions and Six Genes}
+\label{sec:uc:experimental_design}
+% ============================================================================
+
+The mutation prediction benchmark evaluates six experimental
+conditions, XGBoost floor (B1), ABMIL on embeddings (B2), ABMIL on
+patterns (B3), Pattern-Informed ABMIL (PI-ABMIL, ours), a crisp
+one-hot ablation (A), and Fuzzy Choquet MIL (FC-MIL, ours), under
+5-fold patient-stratified cross-validation on the 505-slide LUAD
+benchmark cohort described above (Table~\ref{tab:mutation_prevalence}).
+The formal definition of each condition's tile-level representation,
+the ablation logic that maps each pairwise comparison to the research
+questions of Section~\ref{sec:uc:clinical_questions}, and the
+mathematical specification of the proposed methods are deferred to
+Chapter~\ref{book:mil}
+(Section~\ref{sec:meth:mutation_prediction}) for the conditions and to
+Section~\ref{sec:meth:eval:ablation} below for the ablation logic.
+The empirical results, statistical tests, and per-gene mechanism
+analysis are reported in Chapters~\ref{book:mil} and~\ref{book:discussion}.
+
+%% FROM THESIS Section 2.10: Evaluation Metrics for Binary Classification under Class Imbalance
+% ============================================================================
+\section{Evaluation Metrics for Binary Classification under Class Imbalance}
+\label{sec:bg:metrics}
+% ============================================================================
+
+Mutation prediction is inherently a class-imbalanced binary classification
+task: mutation prevalence ranges from 6.9\% (\textit{RBM10}) to 50.3\%
+(\textit{TP53}) in the TCGA LUAD benchmark cohort used in this book.
+The choice of evaluation metrics must account for this imbalance.
+
+\subsection{Area Under the Receiver Operating Characteristic Curve (AUROC)}
+\label{sec:bg:auroc}
+
+The AUROC measures the probability that a randomly chosen positive sample is ranked higher than a randomly chosen negative sample.
+It is threshold-independent and insensitive to class prevalence, making it the standard metric in the mutation prediction literature~\cite{coudray2018classification,kather2020pancancer,zhao2025deepgem}.
+An AUROC of 0.5 indicates random performance; 1.0 indicates perfect discrimination.
+
+\subsection{Area Under the Precision-Recall Curve (AUPRC)}
+\label{sec:bg:auprc}
+
+For highly imbalanced genes (e.g., \textit{RBM10} at 6.9\%), AUROC can be optimistically biased because it credits the model for correctly ranking abundant negatives.
+The AUPRC (also called average precision) focuses on the positive class and is more informative when the minority class is of primary interest~\cite{davis2006auprc}.
+
+\subsection{F1 Score and Macro-F1}
+\label{sec:bg:f1}
+
+The F1 score is the harmonic mean of precision and recall:
+\begin{equation}
+\label{eq:f1}
+\text{F1} = \frac{2 \cdot \text{Precision} \cdot \text{Recall}}{\text{Precision} + \text{Recall}}.
+\end{equation}
+
+In multi-class settings (e.g., the six-class pattern classification), the macro-F1 averages F1 scores across classes, giving equal weight to each class regardless of prevalence.
+This penalises models that sacrifice minority-class performance (e.g., cribriform, with only 55 training samples) for overall accuracy.
+
+\subsection{Cross-Validation and Statistical Testing}
+\label{sec:bg:cv}
+
+With limited data ($N = 505$ LUAD slides, one per patient, drawn from an
+inventory of 687 slides from 668 patients),
+a single train-test split produces unreliable performance estimates.
+Stratified $K$-fold cross-validation ($K = 5$ in this book) partitions
+the dataset into $K$ folds at the \emph{patient} level while preserving
+the mutation prevalence in each fold.
+Each fold serves as the test set exactly once, and results are reported
+as mean $\pm$ standard deviation over the $K$ folds.
+
+Statistical significance between methods is assessed using paired
+$t$-tests on fold-level AUROCs, with $p < 0.05$ as the significance
+threshold.
+Effect size is quantified by Cohen's $d$, with $|d| > 0.8$ indicating
+a large effect~\cite{cohen1988statistical}.
+For the pattern classification task, 5-fold $\times$ 3-seed evaluation
+(15 runs per method) is used to reduce sensitivity to random initialisation.
+
+%% FROM THESIS Section 4.7: Validation Protocol, Statistical Tests and Ablation Design
+% ============================================================================
+\section{Validation Protocol, Statistical Tests and Ablation Design}
+\label{sec:meth:evaluation_protocol}
+% ============================================================================
+
+\subsection{Cross-Validation Strategy}
+\label{sec:meth:eval:cv}
+
+\subsubsection{Pattern Classification (Artefact 1)}
+
+The pattern classifier is evaluated using 5-fold stratified cross-validation
+repeated with 3 random seeds, yielding 15 runs per method.
+Stratification ensures that the class distribution (including the minority
+cribriform and micropapillary classes with $\sim$69 tiles each;
+Table~\ref{tab:dataset_config_anorak}) is preserved in each fold.
+Results are reported as mean $\pm$ standard deviation of macro-F1 across the
+15 runs.
+
+\subsubsection{Mutation Prediction (Artefacts 2 and 3)}
+
+The mutation prediction benchmark uses 5-fold \emph{patient}-stratified
+cross-validation on the 505-slide benchmark cohort (one slide per
+patient; 404 training / 101 test slides per fold).
+Because the inventory contains 19 patients with more than one slide,
+the cohort retains a single slide per patient so that no patient can
+appear in both the training and the test fold.
+The binary mutation label is used to preserve the per-gene mutation prevalence
+across folds.
+
+For genes with low prevalence, the expected number of positive cases per fold
+is as follows:
+\begin{itemize}
+    \item \textit{RBM10} (6.9\%, 35 mutated): $\approx$7 positive cases per fold.
+    \item \textit{STK11} (13.3\%, 67 mutated): $\approx$13 positive cases per fold.
+    \item \textit{EGFR} (14.7\%, 74 mutated): $\approx$15 positive cases per fold.
+\end{itemize}
+
+These counts are sufficient for AUROC estimation but contribute to the
+high fold-to-fold variance (std 0.05--0.10) observed in the results.
+
+$K = 5$ was chosen over $K = 10$ because the latter would produce folds
+with only $\sim$3--4 positive cases for RBM10 (below the minimum for
+reliable AUROC estimation) and $\sim$7 for STK11, which is marginal.
+
+All six experimental conditions (B1: XGBoost floor baseline;
+B2: ABMIL ceiling baseline on embeddings; B3: ABMIL on patterns;
+PI-ABMIL, ours; A: crisp ablation; FC-MIL, ours) share the same
+fold splits.
+Conditions B2, B3, PI-ABMIL and A evaluate Artefact~2 under different
+input representations, while condition FC-MIL evaluates Artefact~3.
+
+\subsection{Performance Metrics Used in the Experiments}
+\label{sec:meth:eval:metrics}
+
+\textbf{Primary metric:} AUROC (Area Under the Receiver Operating
+Characteristic Curve), the standard metric in the mutation prediction
+literature~\cite{coudray2018classification,kather2020pancancer}, reported as mean $\pm$ standard deviation across folds.
+
+\textbf{Secondary metrics:} AUPRC~\cite{davis2006auprc} (Area Under the Precision-Recall
+Curve), particularly informative for imbalanced genes (RBM10 at 6.9\%,
+STK11 at 13.3\%);
+and F1 score at the 0.5 probability threshold, with the caveat that
+threshold optimisation (e.g., Youden's $J$~\cite{youden1950index}) would be needed for
+clinical deployment.
+AUPRC is computed for all six experimental conditions to expose
+the gap between ranking ability and precision-recall performance,
+especially for low-prevalence genes (see Figure~\ref{fig:auprc_by_gene}).
+The primary comparison across all six conditions relies on AUROC,
+as the models are not calibrated and F1 at a fixed threshold of 0.5
+does not reflect their true discriminative ability
+(see Section~\ref{sec:disc:lim:method}).
+
+\textbf{Pattern classification metric:} Macro-F1, which weights all six
+classes equally regardless of prevalence, penalising models that sacrifice
+minority classes (especially cribriform) for overall accuracy.
+
+\paragraph{Conclusive vs Inconclusive verdict.}
+Independently of the per-fold metrics above, a binary
+deployment-readiness label is assigned \emph{per gene at the cohort
+level} (a population-level reliability flag, not a per-slide
+attribute): a gene is declared \emph{Conclusive} if and only if its
+held-out 5-fold cross-validated mean AUROC clears a fixed
+discrimination floor, and \emph{Inconclusive} otherwise.
+The verdict is derived \emph{from AUROC alone} (a prevalence-aware
+extension that also incorporates AUPRC is identified as future work
+in Chapter~\ref{book:conclusions}); AUPRC is reported in parallel as a
+secondary metric for interpretation, not as part of the gating
+criterion.
+This per-gene flag propagates into the LCHAI~v2.0 user interface,
+gating which genes surface a probability number versus which surface
+only a calibration warning, it is therefore a property of a gene's
+signal under the proposed architecture, orthogonal to any per-slide
+prediction.
+The concrete threshold value, the calibration test
+(Hosmer--Lemeshow) and the per-gene assignment under the present
+benchmark are reported in
+Section~\ref{sec:impl:lchai:confidence} and corroborated by the
+empirical numbers in Chapter~\ref{book:mil}.
+
+\subsection{Statistical Testing}
+\label{sec:meth:eval:testing}
+
+\subsubsection{Paired $t$-Test}
+
+For comparing two conditions on the same folds, a paired two-tailed $t$-test is applied to the fold-level AUROC values.
+With $K = 5$ folds, the test has limited statistical power; significance at $p < 0.05$ therefore represents a strong result.
+
+\subsubsection{Cohen's $d$ Effect Size}
+
+To complement $p$-values, Cohen's $d$ quantifies the standardised difference between two conditions:
+\begin{equation}
+\label{eq:cohens_d}
+d = \frac{\bar{x}_1 - \bar{x}_2}{s_{\text{pooled}}},
+\end{equation}
+where $s_{\text{pooled}}$ is the pooled standard deviation.
+Following standard conventions~\cite{cohen1988statistical}: $|d| < 0.2$ = negligible, $0.2 \leq |d| < 0.5$ = small, $0.5 \leq |d| < 0.8$ = medium, $|d| \geq 0.8$ = large.
+
+\subsubsection{Win Rate}
+
+For the pattern classifier (15 runs), the win rate reports the fraction of runs in which condition A outperforms condition B.
+A win rate of $\geq 13/15$ (86.7\%) provides strong evidence of consistent superiority beyond random variation.
+
+\subsection{Ablation Design}
+\label{sec:meth:eval:ablation}
+
+The experimental conditions form a structured ablation in which each
+question changes a \emph{single} design variable (or, for
+question~4, a controlled pair of jointly varying variables on a
+fixed information source) while holding all other components
+constant:
+\begin{enumerate}
+    \item \textbf{Does pattern information help at all?}
+    The hypothesis $\text{PI-ABMIL} > B2$ would indicate that patterns
+    add discriminative value on top of embeddings, and $B3 >
+    \text{chance}$ (AUROC $> 0.5$) that patterns alone carry
+    signal.
+    The empirical answer is reported in
+    Sections~\ref{sec:eval:mutation:finding1}
+    and~\ref{sec:eval:mutation:finding5}: $B3 > \text{chance}$ holds
+    universally, but $\text{PI-ABMIL} > B2$ holds only for a
+    structural subset of genes (cohort-level tie, gene-dependent).
+
+    \item \textbf{Are embeddings necessary alongside patterns?}
+    The companion hypotheses are $\text{PI-ABMIL} > B3$
+    (embeddings add value on top of patterns) and $B2 > B3$
+    (embeddings alone outperform patterns alone).
+    Together with question~1, this pair tests whether the two
+    information sources are complementary rather than redundant; the
+    empirical outcome is reported in
+    Section~\ref{sec:eval:mutation:finding1} (both inequalities hold
+    at the cohort level, with RBM10 as the only per-gene reversal).
+
+    \item \textbf{Are soft (fuzzy) probabilities better than hard
+    (crisp) labels?}
+    Test $\text{PI-ABMIL} > A$.
+    Both conditions share the same 518-d input dimension and the same
+    ABMIL architecture; the only variable that changes is whether the
+    pattern channel carries the full softmax distribution
+    $\mathbf{p}_i \in \Delta^5$ or its $\arg\max$ one-hot encoding
+    $\mathbf{o}_i \in \{0,1\}^6$.
+    The empirical answer is reported in
+    Section~\ref{sec:eval:mutation:finding3}.
+
+    \item \textbf{Does tile-level MIL add value over slide-level
+    aggregation?}
+    Test $B3 > B1$.
+    Both conditions consume only pattern information, so the
+    representation source is held fixed; the \emph{two} variables
+    that change jointly are (i) the aggregator (gated-attention MIL
+    vs gradient-boosted XGBoost) and (ii) the input granularity
+    (tile-level fuzzy memberships vs slide-level pattern fractions).
+    The pair is therefore a joint test of MIL aggregation
+    \emph{plus} fine-grained tile-level evidence over a single
+    coarse slide-level summary.
+    The contrast $B2 > B1$ is intentionally \emph{not} used as the
+    MIL test because it confounds an additional third variable
+    (representation: embeddings vs patterns) and therefore cannot
+    attribute any observed gain to MIL alone.
+    The empirical answer is reported in
+    Section~\ref{sec:eval:mutation:finding5}.
+
+    \item \textbf{Does the Choquet branch add value over
+    concatenation?}
+    Test FC-MIL vs PI-ABMIL per gene.
+    Because FC-MIL shares the embedding pathway with ABMIL, this
+    comparison isolates the contribution of the Choquet aggregation
+    over standard attention pooling.
+    FC-MIL additionally provides intrinsic interpretability (Shapley
+    values and interaction indices) absent from PI-ABMIL; Shapley
+    interaction analysis provides a qualitative plausibility check
+    against known biology.
+    The empirical answer is reported in
+    Section~\ref{sec:eval:mutation:finding6}.
+\end{enumerate}
+
+By construction, each comparison changes a single design variable
+(or, for question~4, a controlled pair of jointly varying variables
+on a fixed information source) while keeping the remaining components
+fixed, enabling attribution of performance gains (or losses) to
+individual design decisions rather than to confounded combinations
+of them.
+
+% ---------- chapter references (chapterbib) ----------
+\bibliographystyle{spbasic}
+\bibliography{references}

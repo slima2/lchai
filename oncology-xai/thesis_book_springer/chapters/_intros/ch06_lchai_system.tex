@@ -1,0 +1,17 @@
+\abstract{This chapter describes LCHAI (\emph{Lung Cancer Histologic
+Analysis with AI}), the system that integrates the three artefacts into a
+workflow usable by pathologists. Its explanation layer combines a
+knowledge graph curated from the NCIt and MONDO ontologies with a
+large-language-model agent: fuzzy linguistic labels constrain how the
+agent speaks, and the graph constrains what it may claim, a dual
+safeguard against hallucination. A cohort-level Conclusive/Inconclusive
+flag decides when a per-slide explanation is offered at all.}
+
+Section~\ref{sec:meth:ontology_method} presents the design of the
+multi-ontology knowledge graph and the explanation layer,
+Section~\ref{sec:impl:lchai} the architecture of the LCHAI system, and
+Section~\ref{sec:impl:ontology} the implementation of the ontology-based
+explanations.
+
+% BOOK-TODO: reduce deployment detail (servers, endpoints) in favour of
+% one end-to-end walkthrough of a slide from upload to explanation.

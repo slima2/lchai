@@ -1,0 +1,52 @@
+% BOOK-TODO: review and personalise; Springer places the Preface before
+% the Acknowledgements and the Table of Contents.
+\extrachap{Preface}
+
+Every patient diagnosed with lung adenocarcinoma already has a stained
+tissue slide examined by a pathologist. Whether that same slide can also
+tell us which driver genes are mutated, and, crucially, \emph{why} a
+model believes so, is the question at the centre of this book. Deep
+learning has shown that mutation signals can be read from
+haematoxylin-and-eosin images, but the most accurate systems rely on
+tens of thousands of proprietary slides and offer no reasoning a
+pathologist can verify. Most academic groups, and most hospitals in
+resource-limited settings, have neither the data nor the trust that such
+systems require.
+
+This book argues for a complementary route. Instead of scaling data, it
+injects structured domain knowledge (the expert-defined histological
+growth patterns of lung adenocarcinoma, encoded with fuzzy set
+theory) into each stage of a deep learning pipeline: the loss function
+that learns the patterns, the representation that carries them, and the
+aggregation operator that turns thousands of image tiles into a
+slide-level prediction. The result is a pipeline trained on fewer than
+700 public slides whose predictions can be inspected at six levels and
+explained in clinical language through a knowledge graph built from
+biomedical ontologies.
+
+The book also reports where this route stops. Evaluated gene by gene, the
+benefit of pattern knowledge is not uniform: for some genes the pretrained
+image encoder already captures everything that morphology can offer; for
+others no representation within the pattern vocabulary carries the
+signal at all; and for a third group the signal lives in the
+co-occurrence of patterns.
+This three-regime taxonomy is, in our view, as useful as the methods
+themselves, because it tells researchers and clinicians when better
+models will help and when other data sources are needed.
+
+The material originates in the author's doctoral research at the
+Department of Informatics of the University of Fribourg (Switzerland). It
+has been reorganised and rewritten for a broader readership: researchers
+and graduate students in computational pathology, medical image analysis
+and explainable artificial intelligence; scientists working with fuzzy
+logic and aggregation operators who look for a demanding application; and
+clinicians and bioinformaticians who want to understand what
+morphology-based mutation prediction can and cannot deliver. Each chapter
+presents one component of the work in full (background, design,
+implementation and evidence) so that chapters can be read on their own.
+Chapter~\ref{book:introduction} gives a reading guide.
+
+\vspace{\baselineskip}
+\begin{flushright}\noindent
+Fribourg, Switzerland\hfill {\it Servio Fernando Lima Reina}\\
+\end{flushright}
