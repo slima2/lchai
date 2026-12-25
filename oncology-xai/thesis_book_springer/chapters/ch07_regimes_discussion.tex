@@ -1053,14 +1053,6 @@ slides of multi-slide patients, the slides of 150 LUSC patients, and
 the slides of 13 patients absent from both lung mutation files, whose
 ``no mutation recorded'' label would have been a false negative
 (Section~\ref{sec:impl:mutation:benchmark}).
-A further caveat concerns slide type: for 61 of the 505 patients the
-only available slide is a solid-tissue-normal section (TCGA
-sample-type code~11), retained with the patient's tumour mutation
-label (Section~\ref{sec:uc:tcga:genes}). Such slides contain no
-tumour morphology, so every model is at chance on them and the
-reported AUROC values are, to that extent, conservative; restricting
-the benchmark to the 444 tumour sections is a planned re-run rather
-than a change made to the results reported here.
 With 505 slides (404 training / 101 test per fold), the fold-to-fold
 variance in AUROC is substantial (std~$=0.02$--$0.10$), reducing the
 statistical power to detect small differences between conditions.

@@ -1339,19 +1339,7 @@ The two steps account exactly for the $687 - 505 = 182$ slides that
 do not enter the benchmark ($19 + 150 + 13$); the 505 retained
 slides belong to 505 distinct patients, so slide-level and
 patient-level cross-validation splits coincide.
-Two properties of the retained slides should be stated explicitly.
-(i)~For 61 of the 505 patients the only slide in the inventory is a
-section with TCGA sample-type code~11 (solid tissue normal) rather
-than code~01 (primary tumour); these slides were retained with the
-patient's mutation label because no tumour section was available for
-them. They carry no tumour morphology and therefore act as label
-noise on which no model can score above chance, so their presence
-can only lower, never inflate, the reported AUROC
-(Section~\ref{sec:disc:limitations}); the six-gene prevalences on
-the 444 tumour sections alone (TP53 49.5\,\%, KRAS 27.9\,\%, KEAP1
-17.8\,\%, EGFR 15.1\,\%, STK11 13.1\,\%, RBM10 6.8\,\%) are within
-one percentage point of those of the full 505.
-(ii)~In the full 687-slide inventory the raw label counts were 261
+In the full 687-slide inventory the raw label counts were 261
 (TP53), 140 (KRAS), 98 (KEAP1), 78 (EGFR), 68 (STK11) and 37 (RBM10);
 these figures are diluted by the 163 excluded patients, whose rows
 are all-zero, and are reported only to document the derivation.

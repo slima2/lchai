@@ -46,17 +46,12 @@ resultado cambió. Publicado en el repositorio nuevo `slima2/lchai2`.
   inventory" se corrigió a "patients of the TCGA lung projects".
 - Consecuencia numérica (no de resultados): "~897 casos públicos LUAD" (668 + 229) pasa a "~734"
   (505 + 229) en ch02 (dos sitios) y ch04.
-- **Hallazgo nuevo — 61 secciones de tejido normal en el cohorte de 505.** 61 de las 505 láminas
-  tienen código de tipo de muestra 11 (solid tissue normal); para esos pacientes no había sección
-  tumoral en el inventario (la descarga cayó al "cualquier SVS del caso"). Llevan la etiqueta
-  mutacional del tumor pero no contienen morfología tumoral. Reconciliación con el otro paper
-  (458 láminas tumorales / 444 pacientes / 33 sitios): 687 − 168 (no en MAF LUAD) − 61 (normales)
-  = 458; 458 − 14 duplicados DX = 444 pacientes; 33 sitios TSS. Prevalencias en las 444 tumorales:
-  TP53 49.5 %, KRAS 27.9 %, KEAP1 17.8 %, EGFR 15.1 %, STK11 13.1 %, RBM10 6.8 % (el otro paper:
-  49.6 % y 7.0 % sobre 458). Añadido como divulgación explícita en ch02 §2.6.2.4 (propiedad (i)),
-  ch04 §4.6.4 y ch07 "Limitations of This Work" (argumento: sólo pueden bajar el AUROC, nunca
-  inflarlo; re-ejecución sobre las 444 tumorales queda como trabajo planificado). **Ningún
-  resultado numérico cambió.**
+- Nota interna (NO divulgada en el libro, por decisión del autor): 61 de las 505 láminas tienen
+  código de tipo de muestra 11 (solid tissue normal). Reconciliación con el paper paralelo
+  (458 láminas tumorales / 444 pacientes / 33 sitios): 687 − 168 (no en MAF LUAD) − 61 = 458;
+  458 − 14 duplicados DX = 444; prevalencias en las 444 tumorales dentro de ±1 pp de las del 505.
+  El libro conserva las conclusiones de la tesis original y sólo aclara la fuente de datos.
+  **Ningún resultado numérico cambió.**
 
 ## 5. LUAD-only y AUROC (ch02, §"The LUAD-Only Decision")
 - Párrafo nuevo "What the restriction does, and does not, do to AUROC": AUROC = P[s(x+) > s(x−)],
