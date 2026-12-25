@@ -51,7 +51,7 @@ def arb():
         ax.set_xlim(0,1); ax.set_ylim(0,1.12); ax.set_yticks([]); ax.set_xticks([.5]); ax.tick_params(labelsize=P(8))
         for s_ in ('top','right','left'): ax.spines[s_].set_visible(False)
         c.text(x+0.8,y2-1.1,ttl,8,weight='bold'); c.text(x+0.8,y2-2.95,cap,8,style='italic',color=NAVY,w=1.65,h=0.5)
-    c.text(xl+1.7,y2-3.65,'Net effect on cross-validated AUROC is empirical and frequently negative, especially for low-prevalence genes (e.g. KEAP1: 14.3% mutation rate).',8,style='italic',color=GREY,w=CW,h=0.65)
+    c.text(xl+1.7,y2-3.65,'Net effect on cross-validated AUROC is empirical and frequently negative, especially for low-prevalence genes (e.g. KEAP1: 18.2% mutation rate).',8,style='italic',color=GREY,w=CW,h=0.65)
     # R4
     head(xr,y2,'(R4) Per-slide variance is what\nAUROC already integrates','5-fold CV AUROC = expected ranking quality; per-slide gaps are noise.',two=True)
     rng=np.random.default_rng(42); n=14; b2=rng.uniform(.10,.85,size=n); pi=np.clip(b2+rng.normal(.05,.18,size=n),.05,.95)

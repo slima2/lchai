@@ -5,7 +5,7 @@ OUT='../man_out/'
 NAVY='#1b3a5c'
 def prev():
     W,H=7.2,7.4; c=Canvas(W,H,minpt=8.0); k=c.k; P=lambda p:p/k
-    genes=["RBM10","STK11","EGFR","KEAP1","KRAS","TP53"]; prev_=np.array([5.4,9.9,11.4,14.3,20.4,46.0])
+    genes=["RBM10","STK11","EGFR","KEAP1","KRAS","TP53"]; prev_=np.array([6.9,13.3,14.7,18.2,27.3,50.3])
     au=np.array([0.661,0.695,0.701,0.610,0.609,0.718]); ap=np.array([0.17,0.32,0.36,0.30,0.34,0.64]); bm=["FC-MIL","PI-ABMIL","B2","PI-ABMIL","FC-MIL","B2"]
     c.text(W/2,H-0.28,'AUROC, AUPRC and the prevalence-driven gap on TCGA-LUAD',10,weight='bold',w=W-0.3,h=0.4)
     ax=c.fig.add_axes([0.85/W,2.7/H,6.2/W,4.1/H]); x=np.arange(6)

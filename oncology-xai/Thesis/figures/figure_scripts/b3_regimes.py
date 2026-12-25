@@ -10,7 +10,7 @@ def panel(y0,h,fc,ec,title,tcol,sub):
     c.text(0.3,y0+h-0.25,title,9.8,weight='bold',color=tcol,ha='left',w=pw-0.3)
     c.text(0.3,y0+h-0.6,sub,8.5,color='#333',ha='left',w=pw-0.3)
 # panel 1
-y0=H-3.15; panel(y0,2.3,'#e8f2ec','#8fc1a2','Low-prevalence regime','#1e7a3e','RBM10: 37 / 687 mutated slides (5.4%)')
+y0=H-3.15; panel(y0,2.3,'#e8f2ec','#8fc1a2','Low-prevalence regime','#1e7a3e','RBM10: 35 / 505 mutated slides (6.9%)')
 for r in range(3):
     for j in range(10):
         on=(r,j) in [(0,0),(1,1)]

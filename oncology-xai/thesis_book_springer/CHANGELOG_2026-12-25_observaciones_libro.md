@@ -80,6 +80,18 @@ resultado cambió. Publicado en el repositorio nuevo `slima2/lchai2`.
   - ch01 (contribución v): los tres modos de fallo se identifican explícitamente como
     sub-mecanismos de Regime B, con TP53/EGFR en A y KRAS en C.
 
+## 9. Prevalencias por gen referidas a las 505 láminas (figuras)
+- Tabla 2.9 (`tab:mutation_prevalence`), Tabla 2.3 y toda la prosa ya estaban sobre 505
+  (TP53 254/50.3 %, KRAS 138/27.3 %, KEAP1 92/18.2 %, EGFR 74/14.7 %, STK11 67/13.3 %,
+  RBM10 35/6.9 %; verificado contra `labels.csv` ∩ `luad_slide_ids_available.txt`).
+- Cinco figuras aún llevaban prevalencias del inventario de 687 incrustadas como texto; se
+  corrigieron sus scripts (`Thesis/figures/figure_scripts/`) y se regeneraron:
+  `auroc_auprc_prevalence.png` (eje x y línea "AUPRC random baseline = prevalence":
+  5.4/9.9/11.4/14.3/20.4/46.0 → 6.9/13.3/14.7/18.2/27.3/50.3; los AUROC/AUPRC no cambian),
+  `rbm10_cleanest_null.png` (37/5.4 % → 35/6.9 %), `egfr_score_overlap.png` (n = 609/78 →
+  431/74; 11.4 % → 14.7 %), `per_slide_arbitration_fails.png` (KEAP1 14.3 % → 18.2 %),
+  `b3_regimes.png` (37/687 → 35/505). Prosa: "37-slide minority class" → 35 (ch04).
+
 ## Compilación
 - `book.pdf`: 339 páginas (337 antes), 0 referencias o citas indefinidas. Portada con logo
   verificada visualmente. Cuestionario BookData actualizado a `339 printed pages`.

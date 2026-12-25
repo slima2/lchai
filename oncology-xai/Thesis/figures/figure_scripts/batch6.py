@@ -51,7 +51,7 @@ def rbm10():
     # (d)
     c.text(W/2,3.05,'(d) Cohort verdict: Inconclusive → transparent abstention',9,weight='bold',w=W-0.3,h=0.35)
     c.text(W/2,2.72,'RBM10 cohort statistics',8.5,weight='bold',color='#2c3e50')
-    c.box(0.5,1.85,6.2,0.78,'Prevalence: 5.4% (37 mutated slides, lowest of 6 genes)\nMean 5-fold AUROC = 0.661 (below the 0.70 threshold)\nAUPRC ≈ 0.17 (extreme AUROC-AUPRC gap); ~34% of (mutant, wild-type) pairs mis-ranked',8,fc='#fff8e8',ec=OR)
+    c.box(0.5,1.85,6.2,0.78,'Prevalence: 6.9% (35 mutated slides of 505, lowest of 6 genes)\nMean 5-fold AUROC = 0.661 (below the 0.70 threshold)\nAUPRC ≈ 0.17 (extreme AUROC-AUPRC gap); ~34% of (mutant, wild-type) pairs mis-ranked',8,fc='#fff8e8',ec=OR)
     c.text(W/2,1.62,'Slide outcome (TCGA-78-7148)',8.5,weight='bold',color='#2c3e50')
     c.box(0.5,1.08,6.2,0.45,'Predicted P(mutant) = 0.017: deep in the false-negative tail, as the cohort statistics predict',8,fc='#fadbd8',ec=RD)
     c.text(W/2,0.88,'Clinical value: transparent abstention',8.5,weight='bold',color=GN)
