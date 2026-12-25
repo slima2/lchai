@@ -13,7 +13,6 @@
 *.ilg
 *.ind
 *.synctex.gz
-book.pdf
 __pycache__/
 
 # private: signatures and personal data (kept only locally)

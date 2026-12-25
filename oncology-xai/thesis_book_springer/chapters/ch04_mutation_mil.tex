@@ -1009,9 +1009,10 @@ The benchmark runner orchestrates the complete evaluation:
     \begin{enumerate}
         \item \textbf{Executed cohort.}
         The benchmark is run with an explicit slide list of the 505
-        LUAD slides, one per patient, that have both a downloadable
-        diagnostic slide and a patient present in the GDC mutation
-        file.
+        LUAD slides, one per patient, whose patient is present in the
+        TCGA-LUAD mutation file (61 of them are solid-tissue-normal
+        sections, the only slide available for those patients;
+        Section~\\ref{sec:uc:tcga:genes}).
         Of the 687-slide inventory of Section~\ref{sec:uc:tcga:luad_only},
         the 182 slides left out are the 150 LUSC slides, the 19 extra
         slides of multi-slide patients, and 13 slides whose patient is
@@ -2659,7 +2660,7 @@ Table~\ref{tab:literature_comparison} in
 Section~\ref{sec:bg:related:gap}).
 These results reflect the advantage of massive proprietary clinical data
 rather than a methodological superiority.
-No publicly available dataset exceeds $\sim$897 LUAD cases
+No publicly available dataset exceeds $\sim$734 LUAD cases
 (Section~\ref{sec:uc:data_scarcity}); the performance gap is therefore
 structural and not closable within the scope of any study relying on
 public data.

@@ -75,6 +75,20 @@
 \usepackage[colorlinks,linkcolor=unifrblue,citecolor=unifrblue,urlcolor=unifrblue]{hyperref}
 \usepackage[capitalise,noabbrev]{cleveref}
 
+% ---------- title page: Springer imprint logo instead of the plain word ----------
+% svmono's \@maketitle ends with "{\Large Springer\par}"; replace it by the
+% publisher's logo (frontmatter/springer_logo.pdf). Springer Production will
+% substitute its own title page, so this only affects the author's proofs.
+\usepackage{etoolbox}
+\makeatletter
+\patchcmd{\@maketitle}
+  {{\Large Springer\par}}
+  {{\IfFileExists{frontmatter/springer_logo.pdf}%
+      {\includegraphics[width=38mm,height=25mm,keepaspectratio]{frontmatter/springer_logo.pdf}}%
+      {\Large Springer}\par}}
+  {}{\ClassWarning{book}{Could not patch the title page; the Springer logo was not inserted}}
+\makeatother
+
 % ---------- theorem-like environments (svmono loaded with nospthms) ----------
 \theoremstyle{definition}
 \newtheorem{definition}{Definition}[chapter]

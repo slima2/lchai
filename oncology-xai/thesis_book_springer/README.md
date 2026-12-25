@@ -21,3 +21,5 @@ latexmk -pdf book.tex
 
 This directory is independent of `../thesis_edits/`, which holds the original
 PhD thesis (`main.tex`) as accepted; the two are never merged or overwritten.
+
+Revision of 2026-12-25: cohort derivation (687/668/505), FuzzyArcLoss V1 with tau, Springer logo, regime terminology; see `CHANGELOG_2026-12-25_observaciones_libro.md`. Mirrors `BOOK_Springer/` of https://github.com/slima2/lchai2 (same content).

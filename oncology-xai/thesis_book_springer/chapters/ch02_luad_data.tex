@@ -510,9 +510,10 @@ listed below can be matched against the empirical verdict
 
 LUAD is among the most thoroughly characterised cancers at the molecular
 level.
-The Cancer Genome Atlas (TCGA) project (which has grown to
-668 LUAD patients with paired WSIs and mutation
-data~\cite{tcga2014luad}) identified recurrent driver mutations (genetic changes
+The Cancer Genome Atlas (TCGA) project (whose GDC release provides,
+for this book, 505 LUAD patients with paired WSIs and a
+somatic-mutation record~\cite{tcga2014luad};
+Section~\ref{sec:uc:tcga:genes}) identified recurrent driver mutations (genetic changes
 that actively fuel the tumour's growth) in genes including
 \textit{TP53}, \textit{EGFR}, \textit{KRAS}, \textit{STK11},
 \textit{KEAP1}, and \textit{RBM10}~\cite{tcga2014luad}.
@@ -1158,8 +1159,11 @@ scanners at contributing institutions across the United States.
 The slides are publicly accessible without controlled-access approval.
 
 From the TCGA-LUAD project on the GDC (which has expanded since its
-initial release) 687 slides from 668 unique LUAD patients were
-successfully downloaded and processed.
+initial release) 687 slides from 668 unique patients of the TCGA
+lung projects were successfully downloaded and processed; the
+separation of adenocarcinoma (LUAD) from squamous (LUSC) cases is
+made afterwards, by cross-referencing each patient against the
+project mutation files (Section~\ref{sec:uc:tcga:genes}).
 Of these 668 patients, 19 contributed more than one slide (e.g.\ both a
 diagnostic DX and a tissue-sample BS section), yielding 687 slides in
 total.
@@ -1319,12 +1323,38 @@ Table~\ref{tab:mutation_prevalence} reports the mutation counts and
 prevalence for the 505 LUAD slides (one slide per patient) on which
 the mutation benchmark was executed (\texttt{luad\_slide\_ids\_available.txt};
 Section~\ref{sec:impl:mutation:benchmark}).
-This benchmark cohort is the subset of the 687-slide inventory
-(Section~\ref{sec:uc:tcga}) that had both a complete
-CTransPath embedding file and a verified MAF record at execution time,
-with one slide retained per patient; in the full inventory the
-corresponding counts were 261 (TP53), 140 (KRAS), 98 (KEAP1),
-78 (EGFR), 68 (STK11) and 37 (RBM10) of 687.
+This benchmark cohort is derived from the 687-slide / 668-patient
+inventory (Section~\ref{sec:uc:tcga}) by two deterministic steps,
+executed by the cross-reference script of
+Section~\ref{sec:impl:mutation:benchmark}.
+First, one slide is retained per patient, which collapses the 687
+slides to 668 patients (19 extra slides of multi-slide patients).
+Second, each patient's 12-character barcode is looked up in the GDC
+somatic-mutation files (MAF): 505 patients appear in the TCGA-LUAD
+file and form the benchmark cohort; 150 appear in the TCGA-LUSC
+file and are excluded as squamous carcinomas; 13 appear in neither
+file and are excluded because, for them, ``no mutation recorded''
+means \emph{not sequenced} rather than \emph{wild-type}.
+The two steps account exactly for the $687 - 505 = 182$ slides that
+do not enter the benchmark ($19 + 150 + 13$); the 505 retained
+slides belong to 505 distinct patients, so slide-level and
+patient-level cross-validation splits coincide.
+Two properties of the retained slides should be stated explicitly.
+(i)~For 61 of the 505 patients the only slide in the inventory is a
+section with TCGA sample-type code~11 (solid tissue normal) rather
+than code~01 (primary tumour); these slides were retained with the
+patient's mutation label because no tumour section was available for
+them. They carry no tumour morphology and therefore act as label
+noise on which no model can score above chance, so their presence
+can only lower, never inflate, the reported AUROC
+(Section~\ref{sec:disc:limitations}); the six-gene prevalences on
+the 444 tumour sections alone (TP53 49.5\,\%, KRAS 27.9\,\%, KEAP1
+17.8\,\%, EGFR 15.1\,\%, STK11 13.1\,\%, RBM10 6.8\,\%) are within
+one percentage point of those of the full 505.
+(ii)~In the full 687-slide inventory the raw label counts were 261
+(TP53), 140 (KRAS), 98 (KEAP1), 78 (EGFR), 68 (STK11) and 37 (RBM10);
+these figures are diluted by the 163 excluded patients, whose rows
+are all-zero, and are reported only to document the derivation.
 Each slide carries an independent binary label
 (``mutated'' or ``wild-type'') for \emph{each} of the six genes, a
 single slide can be simultaneously mutated for one gene and wild-type
@@ -1462,9 +1492,15 @@ Three edge cases required explicit handling:
     than one slide (DX + BS sections). All slides from a patient were
     assigned to the same cross-validation fold to prevent data leakage.
 
-    \item \textbf{Missing MAF entries:} slides with no matching MAF
-    record were excluded from the analysis (all 687 slides in the
-    final cohort have a valid mutation label for all 6 genes).
+    \item \textbf{Patients absent from the LUAD MAF:} the barcode join
+    assigns every one of the 687 inventory slides a six-gene label
+    vector, but for the 163 patients absent from the TCGA-LUAD MAF
+    (150 squamous-carcinoma patients listed in the TCGA-LUSC MAF and
+    13 patients in neither file) the vector is all-zero by
+    construction, not because the genes are wild-type. These slides
+    are kept in the inventory (they carry pattern inferences and
+    embeddings) and are excluded from the mutation benchmark cohort
+    (Section~\ref{sec:uc:tcga:genes}).
 
     \item \textbf{Ambiguous variants:} only non-silent somatic mutations
     (Missense, Nonsense, Frame-shift, Splice-site, In-frame indels) were
@@ -1475,7 +1511,9 @@ This barcode-based linkage is the standard mechanism by which TCGA
 enables integration of molecular and histopathological data across
 repositories and was verified to produce a $687 \times 6$ mutation
 label matrix with no missing values
-(Section~\ref{sec:impl:data_completeness}).
+(Section~\ref{sec:impl:data_completeness}); the $505 \times 6$
+sub-matrix of sequenced, one-slide-per-patient cases is the one on
+which every mutation model is trained and evaluated.
 
 
 \subsubsection{The LUAD-Only Decision}
@@ -1496,12 +1534,40 @@ in both subtypes, but mixing cohorts to support them would compromise
 the four LUAD-specific genes that constitute the more challenging
 prediction task.
 
-The LUAD-only inventory ($N = 687$ slides, 668 patients), and the
-505-slide one-per-patient benchmark cohort drawn from it
-(Section~\ref{sec:uc:tcga:genes}), therefore
-represent a harder but more clinically relevant benchmark.
+The 505-slide, one-per-patient LUAD benchmark cohort drawn from the
+687-slide inventory (Section~\ref{sec:uc:tcga:genes}) therefore
+represents a harder but more clinically relevant benchmark than a
+pooled LUAD+LUSC cohort would.
 All results reported in this book are based on the LUAD-only
 analysis.
+
+\paragraph{What the restriction does, and does not, do to AUROC.}
+The argument can be made precise. AUROC is the probability that a
+randomly drawn positive slide receives a higher score than a randomly
+drawn negative slide, $\Pr[\,s(x^{+}) > s(x^{-})\,]$. It is invariant
+to class prevalence, so the lower positive counts of a LUAD-only
+cohort do not by themselves lower it; what AUROC \emph{is} sensitive
+to is the \emph{composition} of the negative class. If a fraction
+$w$ of the negatives were LUSC slides, the pooled AUROC would
+decompose as a mixture,
+$\auroc_{\text{pooled}} = (1-w)\,\auroc_{\text{within-LUAD}} +
+w\,\auroc_{\text{LUAD-mut vs.\ LUSC}}$, and the second term would be
+close to~1 for \textit{EGFR}, \textit{KRAS}, \textit{STK11} and
+\textit{RBM10}, because squamous and glandular histology are
+separable by any competent encoder regardless of mutation status.
+A pooled design would therefore raise the reported AUROC
+mechanically, by an amount that grows with $w$, without any gain in
+the within-adenocarcinoma discrimination that a pathologist facing a
+confirmed LUAD actually needs. This is not to say that a pooled
+cohort is illegitimate; it answers a different and also useful
+question (triage across non-small-cell histologies), but it is not
+the question of this book, and its numbers would not be comparable to
+within-LUAD studies such as~\cite{coudray2018classification,
+tomita2022tranon}. The LUAD-only values reported here are thus a
+conservative lower bound relative to a pooled design, and the
+condition-to-condition comparisons on which RQ2 and RQ3 rest are
+unaffected either way, since every condition is evaluated on the same
+505 slides and the same folds.
 
 
 \subsection{Potential External Validation Cohorts}
@@ -1547,17 +1613,17 @@ CDDP\_EAGLE-1 & 31 & WGS/WXS & Lombardy, Italy & GDC \\
 \end{tabular}
 \end{table}
 
-Together, these cohorts add approximately 229 patients to the 668
-TCGA-LUAD patients in the inventory of this book (505 of whom enter
-the mutation benchmark), bringing the total publicly available LUAD data with
-both WSIs and mutation annotations to approximately \textbf{897 cases}.
+Together, these cohorts add approximately 229 patients to the 505
+TCGA-LUAD patients of the benchmark cohort of this book, bringing
+the total publicly available LUAD data with both WSIs and mutation
+annotations to approximately \textbf{734 cases}.
 No additional public sources with both modalities were identified after
 exhaustive search.
 
 \paragraph{Why external cohorts are not incorporated in this book.}
 Despite their availability, the three external cohorts were not
 incorporated into the benchmark experiments for three reasons:
-pooling all public cohorts yields $\sim$897 slides, still two orders of
+pooling all public cohorts yields $\sim$734 cases, still two orders of
 magnitude below proprietary state-of-the-art systems such as CHIEF
 (60,530 slides~\cite{wang2024chief}) and GigaPath
 ($\sim$1.3 billion tiles~\cite{xu2024gigapath}), so the scale gain does
@@ -1740,8 +1806,10 @@ The download pipeline performs the following steps:
     file opens successfully with OpenSlide.
 \end{enumerate}
 
-The complete TCGA-LUAD slide collection comprises \textbf{687} successfully
-downloaded and verified SVS files from \textbf{668} unique patients,
+The complete slide collection comprises \textbf{687} successfully
+downloaded and verified SVS files from \textbf{668} unique patients
+of the TCGA lung projects (LUAD and LUSC cases are separated by the
+mutation-file cross-reference of Section~\ref{sec:uc:tcga:genes}),
 totalling approximately 680\,GB of storage.
 
 \subsection{Mutation Data Acquisition}
@@ -1770,9 +1838,10 @@ extracts the following information per case:
     = genes.
 \end{enumerate}
 
-The resulting label matrix has dimensions $668 \times 6$
-(all LUAD patients with available WSIs in the GDC, noting that the
-GDC cohort has expanded since the initial release).
+The resulting label matrix has dimensions $668 \times 6$ (one row
+per inventory patient; the 163 rows of patients absent from the
+TCGA-LUAD MAF are all-zero and are removed by the benchmark filter
+of Section~\ref{sec:uc:tcga:genes}).
 This matrix is joined to the slide inventory (687 slides from 668 patients)
 to produce the final analysis dataset, with patient-level keys used to
 handle the 19 patients contributing multiple slides.

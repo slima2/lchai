@@ -296,7 +296,7 @@ Two caveats follow directly from
 Section~\ref{sec:eval:lim:design} and must be stated to avoid
 overpromising: probability calibration is \emph{ranking-invariant}
 (it does not change AUROC) and does \emph{not} resolve the
-AUPRC-vs-AUROC gap in the low-prevalence regime
+AUPRC-vs-AUROC gap in the low-prevalence setting
 (RBM10, $6.9\%$ prevalence; STK11, $13.3\%$; EGFR, $14.7\%$).
 The four levers documented under ``Strategy for high-probability
 Inconclusive genes'' below are the complementary mechanisms for
@@ -505,13 +505,13 @@ tied to KRAS in the
 literature~\cite{shim2015krasmucinous,rekhtman2013krassolid}, 
 the WHO~2021 IMA category that the present 6-channel ANORAK
 ontology does not represent and that drives KRAS into the
-``cross-term in label space'' regime of Finding~2
+Regime~C (``cross-term in label space'') of Finding~2
 (Section~\ref{sec:disc:future:short}, lever~(ii)).
 Adding (i) and (iii) is the most consequential change for STK11:
 they together expose the immune-microenvironment axis where the
 ``immune-cold'' phenotype~\cite{skoulidis2018stk11pd1} lives,
-lifting STK11 out of the RQ2(ii) ``no morphological projection''
-regime that bounded its performance in this book.
+lifting STK11 out of the ``no morphological projection''
+sub-mechanism of Regime~B (RQ2(ii)) that bounded its performance in this book.
 Channel~(v) is the analogous lever for KRAS: a dedicated mucinous
 basis vector removes the need for FC-MIL to recover IMA as a
 lepidic--solid AND-conjunction
@@ -634,7 +634,7 @@ protocol and patient demographics differ from the TCGA
 training cohort, and in which the system runs without ever
 seeing the ground-truth label until after the prediction is
 made (silent-trial protocol).
-EAGLE~\cite{campanella2025eagle} demonstrates that this regime
+EAGLE~\cite{campanella2025eagle} demonstrates that this deployment setting
 is achievable for an EGFR predictor, reaching AUROC~$0.890$ on
 197 patients and projecting a $43\%$ reduction in unnecessary
 molecular testing.

@@ -65,14 +65,22 @@ These resources are categorically unavailable to the vast majority of
 academic research groups.
 The largest publicly accessible LUAD cohort with paired WSIs and mutation
 annotations is The Cancer Genome Atlas (TCGA), comprising approximately
-668 patients (687 slides)~\cite{tcga2014luad}, two orders ofmagnitude smaller than these industrial-scale datasets.\footnote{The
-TCGA-LUAD project on the GDC has expanded since its original 2014 release.
-The slide inventory assembled for this book holds 687 slides from 668
-unique patients (19 patients contributed more than one slide); the
-mutation benchmark itself is run on the 505 patients with exactly one
-diagnostic slide and a sequencing record (Chapter~\ref{book:luad}).
-The commonly cited figure of $\sim$557 refers to the case count in the
-original TCGA publication~\cite{tcga2014luad}.}Methods that require massive data to achieve competitive performance are
+505 adenocarcinoma patients with both a diagnostic slide and a somatic-mutation record~\cite{tcga2014luad}, two orders of magnitude smaller than these industrial-scale datasets.\footnote{Three
+cohort sizes appear in this book and are related as follows.
+The original TCGA-LUAD publication~\cite{tcga2014luad} molecularly
+profiled 230 tumours; the project on the GDC has grown since then.
+The slide \emph{inventory} assembled for this book holds 687
+slides from 668 unique patients of the TCGA lung projects (19
+patients contributed more than one slide; 52 LUAD cases listed in
+the mutation file had no downloadable slide). Cross-referencing the
+668 patients against the GDC mutation files assigns 505 to the
+TCGA-LUAD file, 150 to the TCGA-LUSC file and 13 to neither; the
+mutation \emph{benchmark cohort} is the 505 LUAD patients, one slide
+each (Section~\ref{sec:uc:tcga:genes}). All mutation results in
+this book are 505-slide results; the 687/668 figures describe the
+inventory on which tiling, pattern inference and embedding
+extraction were run.}
+Methods that require massive data to achieve competitive performance are
 therefore not directly applicable in data-scarce research environments.
 \paragraph{The opportunity: domain knowledge as a computational prior.}
 LUAD is classified by the World Health Organisation (WHO) into five predominant growth patterns (lepidic, acinar, papillary, micropapillary, and solid) each with documented statistical associations with specific molecular subtypes~\cite{travis2011iaslc, tsao2015subtype}. This book adopts the six ANORAK-annotated growth patterns (the five WHO patterns plus cribriform) as domain knowledge that has never been explicitly incorporated as a \emph{structured computational prior} into modern mutation prediction pipelines. This book explores whether doing so can compensate for data scarcity while simultaneously providing the interpretable reasoning pathway that end-to-end models lack.
@@ -477,7 +485,7 @@ others do not (e.g.~\textit{RBM10}).
 Injecting an explicit pattern channel alongside the embedding makes
 the morphological evidence available to the aggregator as a
 \emph{first-class feature} rather than something the encoder must
-rediscover from a 668-patient cohort.
+rediscover from a 505-patient cohort.
 
 \textbf{Which RQ.}
 RQ2(i); the per-tile representation, the ABMIL architecture, the
@@ -778,7 +786,7 @@ The pipeline targets \emph{interpretable} decision support
 multi-level inspection layer over pattern-informed mutation
 predictions, complemented by an \emph{explainability} layer of
 knowledge-graph--grounded natural-language rationales, for the
-$\sim$668 publicly available LUAD patients, two orders of magnitude
+$\sim$505 publicly available LUAD patients with paired slides and mutation calls, two orders of magnitude
 below proprietary SOTA datasets. \\[4pt]
 
 3. Design evaluation &
@@ -826,8 +834,9 @@ tumour microenvironment; STK11), \emph{no
 morphological projection} (no H\&E correlate of an upstream
 biochemical pathway; KEAP1), and \emph{collapse-to-prior}~\cite{bowman2016posteriorcollapse}
 (signal too weak to lift the model off prevalence; RBM10), with
-TP53 and EGFR in the encoder-saturated regime and KRAS in the
-constructive cross-term regime; the book-specific contribution is the empirical assignment
+these three modes being the sub-mechanisms of Regime~B (out-of-ontology),
+while TP53 and EGFR fall under Regime~A (encoder saturation) and KRAS
+under Regime~C (cross-term in label space); the book-specific contribution is the empirical assignment
 of genes to mechanisms, not the names themselves;
 (vi)~\textbf{LCHAI~v2.0}: integrative clinical prototype with unified
 Analysis tab, fuzzy linguistic labels (anti-hallucination), active
@@ -1037,7 +1046,7 @@ evaluation protocol shared by all experiments.
     \includegraphics[width=\textwidth]{chapters/figures/implementation_pipeline.png}
     \caption[Implementation pipeline]{%
         The three-stage implementation pipeline.
-        \textbf{Stage~1} (blue) acquires 687 TCGA-LUAD whole-slide
+        \textbf{Stage~1} (blue) acquires 687 TCGA lung whole-slide
         images and mutation labels from the GDC, performs tissue
         detection, tiling ($\sim$17 million tiles), and data
         verification (687$\times$6 label matrix, no missing values);

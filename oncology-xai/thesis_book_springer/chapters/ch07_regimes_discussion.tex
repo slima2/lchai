@@ -44,7 +44,7 @@ the aggregator simply concatenates the two views.
 At the per-slide level the picture is sharper: the pattern channel
 helps only for KRAS, is informationally redundant for the
 representative EGFR slide, hurts predictions for TP53, STK11, and
-KEAP1, and drives RBM10 into a collapse-to-prior null regime
+KEAP1, and drives RBM10 into the collapse-to-prior sub-mechanism of Regime~B
 (Table~\ref{tab:enrichment_summary},
 Figure~\ref{fig:signal_tree}).
 Crucially, the pattern channel remains essential for
@@ -79,11 +79,11 @@ strong pretrained encoder only when (i)~the aggregator can read
 joint activations across pattern channels, and (ii)~the target
 gene's biology lives in inter-pattern co-occurrence rather than in
 a single dominant correlate.}
-Outside that regime, when a gene's dominant correlate is already
-encoded in the pretrained features (TP53, EGFR), or when no
+Outside Regime~C, when a gene's dominant correlate is already
+encoded in the pretrained features (TP53, EGFR; Regime~A), or when no
 representation within the ANORAK simplex recovers any
-discriminative signal at all (STK11, KEAP1, RBM10; three-mechanism
-RQ2(ii) taxonomy), additional pattern information becomes
+discriminative signal at all (STK11, KEAP1, RBM10; Regime~B with its
+three sub-mechanisms, RQ2(ii)), additional pattern information becomes
 redundant or actively interferes with prediction, while still
 providing a transparent failure trace.
 Whether the pattern prior would yield a broader advantage in
@@ -114,7 +114,7 @@ Section~\ref{sec:eval:literature}.
 cohort-level cost.}
 PI-ABMIL ties the embedding-only ceiling B2 on cohort mean AUROC
 (Finding~3, Section~\ref{sec:eval:mutation:finding3}) and, within
-the public-data regime, is at or above
+the public-data band, is at or above
 Saldanha~et~al.~\cite{saldanha2023npj} under matched TCGA
 cross-validation on five of six genes and statistically matches
 Tomita~et~al.~\cite{tomita2022tranon} on TP53 and EGFR
@@ -136,13 +136,13 @@ structural cohort-size effect, not a methodological ceiling
     offers (full 6-level XAI framework, partial / single-feature
     interpretability, or none). The dashed line marks the
     Conclusive AUROC threshold of $0.70$. Background bands
-    distinguish three data regimes: public-data ($N \approx
+    distinguish three data-scale bands: public-data ($N \approx
     400$--$1\,000$), mid-scale ($1\,000$--$10\,000$) and
     foundation-scale ($>10\,000$). Visual companion to the
     literature comparison of
     Section~\ref{sec:eval:literature}: the vertical separation
     from DeepGEM/EAGLE/CHIEF reflects public-vs-proprietary
-    cohort asymmetry, while within the public regime this book
+    cohort asymmetry, while within the public-data band this book
     sits above Saldanha~et~al.'s TCGA cross-validation point and
     alongside Tomita~et~al.\ at a strictly stronger interpretability
     tier; Saldanha's external CPTAC point is shown separately.}
@@ -1023,9 +1023,9 @@ research questions (Section~\ref{sec:eval:rq}), and the
 interpretation in Sections~\ref{sec:disc:interpretation}--\ref{sec:eval:rq} can be read with the
 appropriate caveats.
 Section~\ref{sec:eval:lim:data} discusses limitations that follow
-from the cohort and the labelling regime; %
+from the cohort and the labelling protocol; %
 Section~\ref{sec:eval:lim:design} discusses limitations of the
-metrics and the calibration regime.
+metrics and the calibration protocol.
 Implementation-time limitations (residual GPU non-determinism,
 encoder choice) are documented separately in
 Section~\ref{sec:impl:repro:limitations} of
@@ -1047,12 +1047,20 @@ robustness to these domain shifts has not been tested.
 \textbf{Limited sample size and cohort definition.}
 The slide inventory assembled in Chapter~\ref{book:luad} holds 687
 slides from 668 patients, but the mutation benchmark was executed on
-the 505 LUAD slides (one per patient) that have both a downloadable
-diagnostic slide and a patient present in the GDC mutation file; the
-182 excluded slides are LUSC slides, duplicate slides of multi-slide
-patients, or slides of unsequenced patients whose ``no mutation
-recorded'' label would have been a false negative
+the 505 LUAD slides (one per patient) whose patient is present in the
+TCGA-LUAD mutation file; the 182 excluded slides are the 19 extra
+slides of multi-slide patients, the slides of 150 LUSC patients, and
+the slides of 13 patients absent from both lung mutation files, whose
+``no mutation recorded'' label would have been a false negative
 (Section~\ref{sec:impl:mutation:benchmark}).
+A further caveat concerns slide type: for 61 of the 505 patients the
+only available slide is a solid-tissue-normal section (TCGA
+sample-type code~11), retained with the patient's tumour mutation
+label (Section~\ref{sec:uc:tcga:genes}). Such slides contain no
+tumour morphology, so every model is at chance on them and the
+reported AUROC values are, to that extent, conservative; restricting
+the benchmark to the 444 tumour sections is a planned re-run rather
+than a change made to the results reported here.
 With 505 slides (404 training / 101 test per fold), the fold-to-fold
 variance in AUROC is substantial (std~$=0.02$--$0.10$), reducing the
 statistical power to detect small differences between conditions.
@@ -1156,7 +1164,7 @@ deployment, and it is worth being explicit about what each one
     sensitivity and specificity on a held-out set.
     It produces a clinically reasonable cut-off but is
     \emph{ranking-invariant}: it does not change AUROC, nor does
-    it improve precision in the rare-positive regime.
+    it improve precision in the rare-positive setting.
     \item \textit{Probability calibration} (e.g., Platt scaling
     or temperature scaling) maps the model's logits to
     well-calibrated posterior estimates, so that the value
@@ -1174,7 +1182,7 @@ a held-out fold) is documented as a short-term deployment
 prerequisite (Section~\ref{sec:disc:future:short}).
 
 \textbf{The AUROC--AUPRC gap reveals a ranking-bound limitation
-in the low-prevalence regime.}
+in the low-prevalence setting.}
 Crucially, neither operating-point selection nor probability
 calibration addresses the gap exposed by the AUPRC analysis
 (Figure~\ref{fig:auprc_by_gene}): the gap between AUROC and AUPRC
@@ -1228,7 +1236,7 @@ therefore belongs in the discussion chapter:
     the test fold, ANORAK-to-TCGA domain shift,
     preliminary single-pathologist validation, absence of spatial
     mutation ground truth, AUROC-vs-AUPRC ranking-bound limitation
-    in the low-prevalence regime, uncalibrated probability
+    in the low-prevalence setting, uncalibrated probability
     outputs) are documented in
     Section~\ref{sec:eval:limitations} above; the per-class minority-class
     fragility (cribriform vs.\ micropapillary) is documented
@@ -1287,7 +1295,7 @@ Most consequential for this book is the absence of any
 \emph{non-neoplastic} output channel (stroma, normal alveolar
 parenchyma, immune compartment): the model has no representational
 slot for the tumour microenvironment, so it cannot encode an
-\emph{immune-cold} phenotype, an empirical regime in which TIL
+\emph{immune-cold} phenotype, an empirical setting in which TIL
 density inside the tumour is at or near zero, robustly observed in
 STK11-mutant LUAD and known to predict resistance to
 immunotherapy~\cite{skoulidis2018stk11pd1}, even though that is

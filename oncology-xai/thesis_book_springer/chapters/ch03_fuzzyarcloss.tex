@@ -178,18 +178,23 @@ Standard ArcFace applies a fixed margin $m$ to all training samples equally.
 For unambiguous samples (clearly solid, clearly lepidic), this margin encourages tight clustering around the class prototype.
 For ambiguous samples at morphological boundaries, however, the same margin forces the model to make confident but potentially incorrect assignments, which can destabilise training on small datasets.
 
-\subsection{FuzzyArcLoss V1: Linear Membership}
+\subsection{FuzzyArcLoss V1: Thresholded Linear Membership}
 \label{sec:bg:fuzzyarcloss_v1}
 
-FuzzyArcLoss V1 introduces the simplest form of fuzzy margin modulation: a \emph{linear} membership function that maps cosine similarity directly to a margin coefficient:
+FuzzyArcLoss V1, as published in~\cite{lima2025fuzzy}, introduces the simplest form of fuzzy margin modulation: a membership function $\mu(\theta_{y})$ that is \emph{linear} in the cosine similarity above a confidence threshold $\tau$ and saturates at the full margin below it:
 \begin{equation}
 \label{eq:fuzzy_v1}
-\mu_i^{\text{V1}} = |\cos\theta_i|, \qquad
-\mathcal{L}_{\text{V1}} = -\log \frac{e^{s \cos(\theta_y + \mu_i^{\text{V1}} \cdot m)}}{e^{s \cos(\theta_y + \mu_i^{\text{V1}} \cdot m)} + \sum_{k \neq y} e^{s \cos\theta_k}}.
+\mu_i^{\text{V1}} = \begin{cases}
+|\cos\theta_i| & \text{if } |\cos\theta_i| \geq \tau \\
+1 & \text{otherwise}
+\end{cases},
+\qquad
+\mathcal{L}_{\text{V1}} = -\log \frac{e^{s \cos(\theta_y + m \cdot \mu_i^{\text{V1}})}}{e^{s \cos(\theta_y + m \cdot \mu_i^{\text{V1}})} + \sum_{k \neq y} e^{s \cos\theta_k}},
 \end{equation}
-When $\cos\theta_i$ is high (embedding close to its prototype), the full margin is applied; when $\cos\theta_i$ is near zero (embedding equidistant between prototypes), the margin vanishes.
-V1 provides a smooth, monotonic margin reduction but lacks a mechanism to distinguish between moderate-confidence samples that are ``on their way'' to correct classification and genuinely ambiguous borderline cases.
-This motivates the piecewise formulation of V2.
+where $\theta_y$ is the angle between the embedding and the prototype of its true class, $s$ is the logit scale, $m$ is the base angular margin and $\tau$ is the threshold that delimits the range in which the adjustment is applied ($\tau = 0.5$ in the benchmark of Section~\ref{sec:eval:pattern}).
+For confident samples ($|\cos\theta_i| \geq \tau$) the margin is \emph{relaxed} in proportion to the certainty $|\cos\theta_i|$; for uncertain samples ($|\cos\theta_i| < \tau$) the \emph{full} margin $m$ is applied, exactly as in ArcFace.
+V1 therefore applies the strictest margin to the least confident samples, a design that suits face recognition (where low-confidence samples are typically mislabelled or low-quality images that benefit from aggressive separation) but that, as Section~\ref{sec:meth:pattern:fuzzyv2} argues, is inverted for histological boundary tiles whose ground truth is itself ambiguous.
+This motivates the piecewise, confidence-increasing formulation of V2.
 Two V1 configurations are benchmarked: \textbf{(9) V1 (CE)}, trained with plain cross-entropy as in the original publication~\cite{lima2025fuzzy}, and \textbf{(10) V1 (LS+Focal)}, trained with the label-smoothing/focal objective that all later variants share, so that the effect of the objective can be separated from the effect of the membership function.
 
 
@@ -205,7 +210,7 @@ The membership is computed as a piecewise function of the cosine similarity betw
 0.3 + 0.4\,|\cos\theta_i| & \text{if } \cos\theta_i < \tau
 \end{cases},
 \end{equation}
-where $\tau$ is a fixed threshold separating high-confidence from low-confidence regimes.
+where $\tau$ is a fixed threshold separating high-confidence from low-confidence membership bands.
 
 Rather than multiplying the margin directly, $\mu_i$ is used to \emph{interpolate} between the ArcFace-transformed target logit $\phi_i = \cos(\theta_y + m)$ and the margin-free cosine $c_i = \cos\theta_y$:
 \begin{equation}
@@ -284,7 +289,7 @@ Variants marked $\bigstar$ were selected for the K-fold evaluation after single-
 7 & UniFace & Fixed margin & $s = 30$, $m = 0.35$, learnable temp. \\
 8 & AdaptiveFace & Adaptive & $s = 30$, $\lambda = 0.5$, $\gamma = 0.1$ \\
 \hline
-9 & FuzzyArcLoss V1 (CE) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ \\
+9 & FuzzyArcLoss V1 (CE) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ above $\tau$ (Eq.~\ref{eq:fuzzy_v1}) \\
 10 & FuzzyArcLoss V1 (LS+Focal) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 11 & FuzzyArcLoss V2 (CE) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 12 & FuzzyArcLoss V2 (Optuna) $\bigstar$ & Fuzzy margin & $s = 46.1$, $m = 0.518$, $\tau = 0.448$ \\
@@ -306,7 +311,7 @@ Angular margin losses are governed by three primary hyperparameters:
 \begin{itemize}
     \item \textbf{Scale} $s$: controls the ``temperature'' of the softmax distribution. Higher $s$ produces sharper probability distributions.
     \item \textbf{Margin} $m$: the angular (or cosine) offset applied to the correct class. Larger $m$ enforces greater inter-class separation.
-    \item \textbf{Threshold} $\tau$ (FuzzyArcLoss only): the cosine similarity boundary between the high-confidence and low-confidence membership regimes.
+    \item \textbf{Threshold} $\tau$ (FuzzyArcLoss only): the cosine similarity boundary between the high-confidence and low-confidence membership bands.
 \end{itemize}
 
 In this book, Optuna~\cite{akiba2019optuna} Bayesian hyperparameter optimisation identified $s = 46.1$, $m = 0.518$, and $\tau = 0.448$ as optimal for FuzzyArcLoss V2.
@@ -380,12 +385,12 @@ The membership function is defined as a piecewise linear mapping of the absolute
 
 \textbf{Interpretation from fuzzy set theory.}
 The coefficient $\mu_i$ can be understood as the degree of membership of sample $i$ in the fuzzy set $\tilde{C} = $ ``confidently classifiable samples.''
-The threshold $\tau$ defines the crossover point between two membership regimes:
+The threshold $\tau$ defines the crossover point between two membership bands:
 
 \begin{itemize}
-    \item \textbf{High-confidence regime} ($\cos\theta_i \geq \tau$): The embedding is already close to its class prototype. The membership $\mu_i \in [0.8, 1.0]$ is high, and nearly the full margin is applied. This regime corresponds to tiles with unambiguous morphology (clear solid sheets, well-formed acini, or classic lepidic growth) where enforcing angular separation is both safe and beneficial.
+    \item \textbf{High-confidence band} ($\cos\theta_i \geq \tau$): The embedding is already close to its class prototype. The membership $\mu_i \in [0.8, 1.0]$ is high, and nearly the full margin is applied. This band corresponds to tiles with unambiguous morphology (clear solid sheets, well-formed acini, or classic lepidic growth) where enforcing angular separation is both safe and beneficial.
 
-    \item \textbf{Low-confidence regime} ($\cos\theta_i < \tau$): The embedding is distant from all prototypes, indicating morphological ambiguity. The membership $\mu_i \in [0.3, 0.7]$ is reduced, and only a fraction of the margin is applied. This regime corresponds to tiles at pattern boundaries or with mixed features, where forcing angular separation would introduce label noise into the gradient signal.
+    \item \textbf{Low-confidence band} ($\cos\theta_i < \tau$): The embedding is distant from all prototypes, indicating morphological ambiguity. The membership $\mu_i \in [0.3, 0.7]$ is reduced, and only a fraction of the margin is applied. This band corresponds to tiles at pattern boundaries or with mixed features, where forcing angular separation would introduce label noise into the gradient signal.
 \end{itemize}
 
 \paragraph{Rationale for the coefficient values.}
@@ -407,7 +412,7 @@ Once $a_H$ is chosen, $b_H$ is determined.
 Three free parameters remain: $a_H$, $a_L$, and $b_L$.
 
 \textbf{Principle~1: high-confidence floor ($a_H = 0.8$).}
-The minimum membership in the high-confidence regime defines how
+The minimum membership in the high-confidence band defines how
 much of the ArcFace margin is preserved for samples that are
 already near their prototype.
 Setting $a_H = 0.8$ ensures that all samples above the threshold
@@ -415,7 +420,7 @@ $\tau$ receive at least 80\% of the angular margin, preserving
 the majority of ArcFace's inter-class separation benefit.
 Values substantially lower (e.g., $a_H = 0.5$) would under-penalise
 confident samples, weakening the learned angular structure; values
-near~1 (e.g., $a_H = 0.95$) would make the high-confidence regime
+near~1 (e.g., $a_H = 0.95$) would make the high-confidence band
 effectively constant, removing the fine-grained modulation within it.
 From the constraint, $b_H = 1 - 0.8 = 0.2$.
 
@@ -440,8 +445,8 @@ Section~\ref{sec:meth:pattern:fuzzyv2:gradient}.
 The adaptive correction term in
 Equation~\ref{eq:gradient} is proportional to
 $\frac{\partial \mu_i}{\partial c_i}$, which equals $b_H = 0.2$
-in the high-confidence regime and $b_L = 0.4$ in the
-low-confidence regime.
+in the high-confidence band and $b_L = 0.4$ in the
+low-confidence band.
 Making $b_L = 2 \times b_H$ produces a gradient correction that is
 \emph{exactly twice as large} for ambiguous samples as for
 confident ones.
@@ -451,15 +456,15 @@ inter-observer agreement among pathologists is
 lowest~\cite{thunnissen2012reproducibility}
 ($\kappa = 0.38$ for the predominant pattern).
 A factor of~1 ($b_L = b_H$) would provide no differential
-sensitivity between regimes, eliminating the benefit of the
+sensitivity between bands, eliminating the benefit of the
 piecewise design.
 A factor of~3 ($b_L = 0.6$) would raise the maximum membership
-in the low regime to $0.3 + 0.6 \times \tau = 0.57$ (with
-$\tau = 0.448$), approaching the high-regime floor of $0.89$ and
-eroding the gap between regimes.
+in the low band to $0.3 + 0.6 \times \tau = 0.57$ (with
+$\tau = 0.448$), approaching the high-band floor of $0.89$ and
+eroding the gap between bands.
 The factor of~2 is the largest integer multiplier that maintains
 a clear separation (gap of $0.41$ at $\tau$) between the two
-membership regimes.
+membership bands.
 
 Table~\ref{tab:coeff_derivation} summarises the derivation and
 Figure~\ref{fig:coeff_rationale} visualises the three design
@@ -498,7 +503,7 @@ $b_L$ & 0.4 & Principle~3: $b_L = 2 b_H$ &
     design constraints: the hard constraint $a_H + b_H = 1$ (green),
     the 80\% high-confidence floor $a_H = 0.8$ (Principle~1, blue),
     the 30\% global floor $a_L = 0.3$ (Principle~2, red), and the
-    gap of 0.41 at $\tau$ between regimes.
+    gap of 0.41 at $\tau$ between bands.
     The V1 membership (grey dashed) is shown for comparison: V1
     assigns full margin ($\mu = 1$) to uncertain samples, while V2
     inverts this behaviour.
@@ -506,7 +511,7 @@ $b_L$ & 0.4 & Principle~3: $b_L = 2 b_H$ &
     modes: $a_H = 0.5$ under-penalises confident samples (blue
     dashed); $a_L = 0$ causes softmax collapse (red dash-dot);
     $b_L = b_H$ eliminates differential sensitivity (orange dotted);
-    $b_L = 3 b_H$ erodes the gap between regimes (teal dashed).
+    $b_L = 3 b_H$ erodes the gap between bands (teal dashed).
     \textbf{(c)}~Gradient sensitivity
     $\partial \mu_i / \partial c_i$ showing Principle~3: the chosen
     design (purple) produces exactly $2\times$ the gradient correction
@@ -584,7 +589,7 @@ This produces a clear interpretation:
 \caption[FuzzyArcLoss~V2 mechanism: membership function and forward
 pass.]{FuzzyArcLoss~V2 mechanism.
 \textbf{(a)}~Piecewise linear membership function $\mu_i$ as a function of classification confidence $|\cos\theta_y|$.
-The threshold $\tau = 0.448$ (Optuna-optimised) separates the high-confidence regime ($\mu \in [0.8, 1.0]$, blue) from the low-confidence regime ($\mu \in [0.3, 0.7]$, red).
+The threshold $\tau = 0.448$ (Optuna-optimised) separates the high-confidence band ($\mu \in [0.8, 1.0]$, blue) from the low-confidence band ($\mu \in [0.3, 0.7]$, red).
 \textbf{(b)}~Forward pass: the fuzzy membership $\mu_i$ interpolates between the ArcFace target logit $\phi_i = \cos(\theta_y + m)$ and the margin-free cosine $c_i$, producing the modulated logit $\tilde{z}_y$ which is then scaled and passed through the combined loss.}
 \label{fig:fuzzyarcloss_v2_diagram}
 \end{figure}
@@ -645,7 +650,7 @@ preventing overconfident gradients for all classes;
 (iii)~focal loss modulates the \emph{per-sample loss magnitude},
 re-weighting the contribution of easy versus hard examples across
 the entire training set.
-Together, they create a training regime in which ambiguous tiles
+Together, they create a training setting in which ambiguous tiles
 at pattern boundaries receive gentle margins (fuzzy), well-classified
 majority-class tiles contribute less to the gradient (focal), and
 all predictions avoid pathological overconfidence (smoothing), three
@@ -700,8 +705,8 @@ $\mu_i$, (ii)~the direct cosine contribution scaled by $(1-\mu_i)$,
 and (iii)~an adaptive term arising because $\mu_i$ itself depends on
 $c_i$.
 The derivative $\frac{\partial \mu_i}{\partial c_i}$ is $0.2$ in the
-high-confidence regime ($|c_i| \ge \tau$) and $0.4$ in the
-low-confidence regime ($|c_i| < \tau$), producing a \emph{larger
+high-confidence band ($|c_i| \ge \tau$) and $0.4$ in the
+low-confidence band ($|c_i| < \tau$), producing a \emph{larger
 adaptive correction for ambiguous samples}.
 This means the interpolation formulation not only reduces the effective
 margin for uncertain tiles but also creates a smoother optimisation
@@ -750,7 +755,7 @@ The three resulting components have distinct roles:
     \emph{negative}, it further reduces the effective gradient for
     ambiguous samples.
     Crucially, $\frac{\partial \mu_i}{\partial c_i} = 0.4$ in the
-    low-confidence regime versus $0.2$ in the high-confidence regime,
+    low-confidence band versus $0.2$ in the high-confidence band,
     so the adaptive correction is \emph{twice as large} for the samples
     that need it most.
 \end{itemize}
@@ -774,8 +779,8 @@ $s = 46.1$ without training instability.
     term~(i) is the ArcFace contribution scaled by $\mu_i$ (blue);
     term~(ii) is the direct cosine contribution (green);
     term~(iii) is the adaptive correction (red), which is twice as
-    large in the low-confidence regime (red shading, $0.4$)
-    as in the high-confidence regime (green shading, $0.2$).
+    large in the low-confidence band (red shading, $0.4$)
+    as in the high-confidence band (green shading, $0.2$).
     \textbf{(b)}~Total gradient: FuzzyArcLoss~V2 (purple) produces
     a consistently reduced gradient relative to standard ArcFace
     (grey dashed) for low-confidence samples, preventing gradient
@@ -852,7 +857,7 @@ adaptive coefficient $t$ is therefore a \emph{single global}
 exponential moving average of the target cosine that scales the
 \emph{negative-class} logits over the course of training, leaving
 the target-class margin fixed.
-V2 was designed for the histopathology regime defined in
+V2 was designed for the histopathology setting defined in
 Section~\ref{sec:meth:pattern:fuzzyv2:membership}, where the
 optimisation pathology is label noise from genuinely ambiguous
 class boundaries (inter-observer
@@ -970,7 +975,7 @@ result that motivated the exclusion from the K-fold benchmark.
     receive a stricter threshold, so that only highly confident samples
     get the full margin, while hard classes (micropapillary and
     papillary, $\tau_k = 0.35$; cribriform, $\tau_k = 0.45$) receive
-    gentler thresholds that expand the high-confidence regime.
+    gentler thresholds that expand the high-confidence band.
     \textbf{(b)}~Search space complexity: ClassParams introduces 18
     hyperparameters ($s_k$, $m_k$, $\tau_k$ for each of the six
     classes), six times more than V2's 3 global parameters, which
@@ -1095,7 +1100,7 @@ between each hyperparameter and validation performance.
     magnitude) drives V2's advantage.
     \textbf{(d)}~Threshold $\tau$ vs avgPR: the top two trials
     converge to $\tau \approx 0.44$--$0.45$, defining the
-    confidence boundary between the two membership regimes.}
+    confidence boundary between the two membership bands.}
 \label{fig:optuna_search}
 \end{figure}
 
@@ -1290,7 +1295,7 @@ Table~\ref{tab:loss_variants} lists the complete set.
 6 & VPL~\cite{deng2021vpl} & $s = 30$, $m = 0.35$, $r = 0.1$ \\
 7 & UniFace~\cite{zhou2023uniface} & $s = 30$, $m = 0.35$, learnable temperature \\
 8 & AdaptiveFace~\cite{liu2019adaptiveface} & $s = 30$, $\lambda = 0.5$, $\gamma = 0.1$ \\
-9 & FuzzyArcLoss V1 (CE)~\cite{lima2025fuzzy} & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ \\
+9 & FuzzyArcLoss V1 (CE)~\cite{lima2025fuzzy} & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ above $\tau$ (Eq.~\ref{eq:fuzzy_v1}) \\
 10 & FuzzyArcLoss V1 (LS+Focal) & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 11 & FuzzyArcLoss V2 (CE) & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 12 & FuzzyArcLoss V2 (Optuna~\cite{akiba2019optuna}) & $s = 46.1$, $m = 0.518$, $\tau = 0.448$, LS+Focal \\
@@ -1901,7 +1906,7 @@ The inter-method F1 range (best minus worst) is 7.5~pp for cribriform
 (moderate boundary ambiguity with papillary), and only 0.8~pp for
 solid (visually distinctive).
 This confirms that the choice of loss function matters most where
-morphological boundaries are gradual, precisely the regime for which
+morphological boundaries are gradual, precisely the setting for which
 FuzzyArcLoss~V2 was designed.
 The implication for practitioners is that V2's benefit should be
 evaluated per-class based on boundary ambiguity, not assumed to
