@@ -5,6 +5,13 @@
 % fancyhdr settings belong here.
 % ============================================================
 
+% ---------- silence two harmless compatibility warnings ----------
+% caption: svmono is not in its list of known classes (layout is still correct);
+% mathptmx: svmono uses \boldmath in headings and Times has no bold math fonts.
+\usepackage{silence}
+\WarningFilter{caption}{Unknown document class}
+\WarningFilter{mathptmx}{There are no bold math fonts}
+
 % ---------- encoding & language ----------
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}

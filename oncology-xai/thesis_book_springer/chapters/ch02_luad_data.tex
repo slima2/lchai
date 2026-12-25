@@ -232,8 +232,8 @@ Histological terms used in the pattern descriptions (e.g.,
 
 \begin{table}[!htbp]
 \centering
-\footnotesize
-\renewcommand{\arraystretch}{1.05}
+\scriptsize
+\renewcommand{\arraystretch}{1.0}
 \caption[The six LUAD histological growth patterns used in this book.]{The six LUAD histological growth patterns used in this book,
 with their morphological description, grade, prognosis, and key
 computational characteristics.
@@ -258,7 +258,7 @@ architecture preserved &
 Low &
 Favourable &
 Subtle texture; highest classification uncertainty; 69 of
-$\approx$509 training tiles (86 of 637; 13.5\%); benefits most from adaptive fuzzy margins \\[4pt]
+$\approx$509 training tiles (86 of 637; 13.5\%); benefits most from adaptive fuzzy margins \\[2pt]
 
 Acinar &
 Tumour cells form glandular structures (acini) of varying size with
@@ -267,7 +267,7 @@ Intermediate &
 Intermediate &
 Most frequent class in the ANORAK split used here (145 training;
 181 of 637; 28.4\%); also common in surgical LUAD cohorts; moderate visual distinctiveness;
-largest class overlap with lepidic at boundaries \\[4pt]
+largest class overlap with lepidic at boundaries \\[2pt]
 
 Papillary &
 Neoplastic cells line fibrovascular cores projecting into airspaces;
@@ -275,7 +275,7 @@ finger-like or branching structures &
 Intermediate &
 Intermediate &
 Fibrovascular cores visible at 20$\times$; 100 training tiles (125 of 637; 19.6\%);
-enriched in \textit{EGFR}-mutant tumours in many cohorts; overlaps with micropapillary \\[4pt]
+enriched in \textit{EGFR}-mutant tumours in many cohorts; overlaps with micropapillary \\[2pt]
 
 Micropapillary &
 Small tumour cell clusters lacking fibrovascular cores; float in
@@ -284,7 +284,7 @@ High &
 Poor &
 High-grade feature; associated with \textit{TP53} mutations; visually
 distinctive floating clusters; strong attention signal in ABMIL;
-minority class (55 training; 69 of 637; 10.8\%; tied smallest with cribriform) \\[4pt]
+minority class (55 training; 69 of 637; 10.8\%; tied smallest with cribriform) \\[2pt]
 
 Solid &
 Tumour cells grow in sheets without glandular, papillary, or lepidic
@@ -293,7 +293,7 @@ High &
 Poor &
 85 training tiles (107 of 637; 16.8\%); visually distinctive; high-grade pattern
 often discussed alongside \textit{TP53} and \textit{KRAS} genotype--phenotype links
-in the literature \\[4pt]
+in the literature \\[2pt]
 
 Cribriform &
 Back-to-back glandular fusion without intervening stroma, forming
@@ -593,7 +593,7 @@ EGFR~\cite{yoshizawa2013egfrmorph};
 STK11~\cite{skoulidis2015krassubsets};
 RBM10~\cite{tcga2014luad}.}
 \label{tab:gene_unified}
-\resizebox{\textwidth}{!}{%
+\resizebox{0.81\textwidth}{!}{%
 \begin{tabular}{@{} l r l >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{2.1cm} @{}}
 \toprule
 \textbf{Gene} &
@@ -610,14 +610,14 @@ Solid · micropapillary; nuclear pleomorphism, high-grade &
 p53 loss releases the cell-cycle brake; dedifferentiation &
 \textsc{Direct (saturable)} &
 None targeted; IO if TMB high; chemotherapy standard
-\\[3pt]
+\\[1pt]
 
 \textit{KRAS} & 27.3\,\% & OG &
 IMA, solid, mucin-rich acinar; pale/foamy cytoplasm &
 RAS/MAPK constitutively active; G12D enriched in IMA &
 \textsc{Interaction-driven} (e.g.\ lepidic\,$\times$\,solid for IMA proxy) &
 Sotorasib, adagrasib (G12C-only); MEK inhibitors in trials
-\\[3pt]
+\\[1pt]
 
 \textit{KEAP1} & 18.2\,\% & TS &
 Weak; loose papillary association; no robust visible signature &
@@ -625,7 +625,7 @@ NRF2 antioxidant pathway; biochemical / metabolic effect &
 \textsc{Off-modality (biochemical)} &
 NRF2 pathway inhibitors (early trials); concurrent
 \textit{KEAP1/STK11} predicts IO resistance
-\\[3pt]
+\\[1pt]
 
 \textit{EGFR} & 14.7\,\% & OG &
 Lepidic · papillary; low atypia, well-differentiated &
@@ -633,7 +633,7 @@ RTK growth signal; proliferation without genomic instability &
 \textsc{Direct (saturable)} &
 Osimertinib (1L, 3rd-gen TKI); erlotinib/\allowbreak gefitinib/\allowbreak afatinib;
 T790M, then sequential therapy
-\\[3pt]
+\\[1pt]
 
 \textit{STK11} & 13.3\,\% & TS &
 No tumour-cell pattern; reduced TILs / immune-cold stroma in TME &
@@ -641,7 +641,7 @@ LKB1 inactivation yields an immune-suppressive
 microenvironment &
 \textsc{Off-modality (TME)} &
 None targeted; \emph{negative} IO biomarker (predicts resistance)
-\\[3pt]
+\\[1pt]
 
 \textit{RBM10} & 6.9\,\% & RBP &
 None established; $n_+ = 35$ (only 6.9\,\%) &

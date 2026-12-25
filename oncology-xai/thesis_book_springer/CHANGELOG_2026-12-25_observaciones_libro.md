@@ -95,3 +95,8 @@ resultado cambió. Publicado en el repositorio nuevo `slima2/lchai2`.
 ## Compilación
 - `book.pdf`: 339 páginas (337 antes), 0 referencias o citas indefinidas. Portada con logo
   verificada visualmente. Cuestionario BookData actualizado a `339 printed pages`.
+
+## 10. Avisos de compilación (Overleaf)
+- Tablas 2.1 y 2.3 superaban la altura de página de svmono (61 pt y 70 pt): Tabla 2.1 en `\scriptsize`, `arraystretch` 1.0 y separación de filas 2 pt; Tabla 2.3 `\resizebox{0.81\textwidth}` y separación 1 pt. Sin `Float too large`.
+- `preamble_book.tex`: paquete `silence` para los avisos de compatibilidad `caption: Unknown document class` (svmono) y `mathptmx: no bold math fonts` (Times). Los `Underfull \hbox` restantes son cosméticos.
+
