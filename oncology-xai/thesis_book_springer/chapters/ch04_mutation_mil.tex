@@ -45,7 +45,7 @@ This provides a form of spatial interpretability, one can overlay attention weig
 
 ABMIL forms the aggregation backbone in this book.
 Importantly, the choice of what constitutes $\mathbf{h}_i$ is flexible.
-In a standard pipeline, $\mathbf{h}_i$ is the raw embedding from a pretrained encoder (e.g., CTransPath's 512-dimensional output).
+In a standard pipeline, $\mathbf{h}_i$ is the embedding from a pretrained encoder (here CTransPath's 768-d output projected to 512~dimensions by the head trained in Chapter~\ref{book:fuzzyarcloss}).
 In the proposed pattern-informed ABMIL, $\mathbf{h}_i$ is the concatenation of the CTransPath embedding and the six-dimensional fuzzy pattern probability vector, producing a 518-dimensional enriched representation.
 
 \subsection{CLAM and Gated Attention}
@@ -59,14 +59,14 @@ a_i = \frac{\exp\left(\mathbf{w}^\top \left(\tanh(\mathbf{V} \mathbf{h}_i) \odot
 \end{equation}
 where $\mathbf{U} \in \mathbb{R}^{L \times d}$ provides the gating signal and $\odot$ denotes element-wise multiplication.
 The gating mechanism allows the network to suppress irrelevant instances more aggressively, which is beneficial when only a small fraction of tiles carry the mutation-relevant signal.
-This book adopts the gated attention formulation from CLAM for the ABMIL attention mechanism in Artifacts~2 and~3 (Sections~\ref{sec:meth:mutation_prediction}--\ref{sec:impl:choquet}), but does not use CLAM's instance-level clustering objective.
+This book adopts the gated attention formulation from CLAM for the ABMIL attention mechanism in Artefacts~2 and~3 (Sections~\ref{sec:meth:mutation_prediction}--\ref{sec:impl:choquet}), but does not use CLAM's instance-level clustering objective.
 
 \subsection{TransMIL and Correlated Instances}
 \label{sec:bg:transmil}
 
 TransMIL~\cite{shao2021transmil} introduces transformer self-attention among instances within a bag, allowing tiles to attend to one another before aggregation.
 This captures spatial co-occurrence patterns (e.g., a solid region adjacent to micropapillary may carry a different mutation signal than isolated solid) that are invisible to ABMIL, which processes each tile independently before aggregation.
-TransMIL is not used in this book; it is presented here as a related approach that addresses inter-tile dependencies through a different mechanism than the Choquet integral's pattern-level interaction modelling (Artifact~3).
+TransMIL is not used in this book; it is presented here as a related approach that addresses inter-tile dependencies through a different mechanism than the Choquet integral's pattern-level interaction modelling (Artefact~3).
 
 \subsection{DeepGEM: Co-Supervised MIL with Label Disambiguation}
 \label{sec:bg:deepgem}
@@ -118,16 +118,16 @@ where $\sigma$ is a permutation such that $x_{\sigma(1)} \leq x_{\sigma(2)} \leq
 
 A general fuzzy measure on $n$ elements requires $2^n - 2$ parameters (one per non-empty proper subset)~\cite{grabisch2009aggregation}, which is intractable for even moderate $n$.
 The \emph{$k$-additive} approximation~\cite{grabisch1997kapprox} restricts the measure to interactions of order at most $k$.
-In this book, a 2-additive fuzzy measure is used, parameterised by the Shapley values~\cite{shapley1953value} $\phi_i = g(\{i\})$ and pairwise interaction indices $I_{ij}$:
+In this book, a 2-additive fuzzy measure is used, parameterised by the singleton M\"obius masses $m_i = g(\{i\})$ and the pairwise interaction indices $I_{ij}$ (which, for a 2-additive measure, coincide with the pairwise M\"obius masses):
 \begin{equation}
 \label{eq:2additive}
-g(A) = \sum_{i \in A} \phi_i + \sum_{\{i,j\} \subseteq A} I_{ij},
+g(A) = \sum_{i \in A} m_i + \sum_{\{i,j\} \subseteq A} I_{ij},
 \end{equation}
 which requires only $n + \binom{n}{2}$ parameters.
 For $n = 6$ histological pattern classes, this yields 21 semantically interpretable parameters, a tractable number even for the limited training set of 404 slides per fold.
 Note that the full Fuzzy Choquet MIL model has $\sim$266{,}000 trainable parameters (shared ABMIL encoder + Choquet branch); the ``21 parameters'' refer exclusively to the interpretable fuzzy measure component, not to the model as a whole.
 
-\textbf{Interpretability advantage:} The Shapley values $\phi_i$ quantify the marginal contribution of each pattern to the fuzzy measure, while the interaction indices $I_{ij}$~\cite{grabisch2009aggregation} reveal whether co-occurrence of two patterns is synergistic (e.g., solid + micropapillary predicting TP53 more than either alone) or redundant.
+\textbf{Interpretability advantage:} The Shapley values~\cite{shapley1953value} $\phi_i = m_i + \tfrac{1}{2}\sum_{j \neq i} I_{ij}$, derived from these parameters, quantify the marginal contribution of each pattern to the fuzzy measure, while the interaction indices $I_{ij}$~\cite{grabisch2009aggregation} reveal whether co-occurrence of two patterns is synergistic (e.g., solid + micropapillary predicting TP53 more than either alone) or redundant.
 These quantities are extractable without post-hoc explanation methods, providing built-in interpretability.
 
 \textbf{Important: relationship to $P(\text{mut})$.}
@@ -152,9 +152,8 @@ This parameterisation is fully differentiable, enabling end-to-end training with
 
 \textbf{Where this appears in the book:}
 The \texttt{FuzzyMeasure} module is formally specified as part of
-Artifact~3 in Section~\ref{sec:meth:choquet_mil}, implemented in
-Section~\ref{sec:impl:choquet}
-(Section~\ref{sec:impl:choquet}), and evaluated in
+Artefact~3 in Section~\ref{sec:meth:choquet_mil}, implemented in
+Section~\ref{sec:impl:choquet}, and evaluated in
 Chapter~\ref{book:interpretability}
 (Section~\ref{sec:eval:interp:choquet}).
 In the LCHAI~v2.0 clinical prototype, the learned Shapley values and
@@ -211,7 +210,7 @@ Interaction indices $I_{ij}$ &
   Analysis tab: ``Interaction Indices'' table (Synergy/Redundancy) \\
 Pattern memberships $\mathbf{p}_i$ &
   Sec.~\ref{sec:bg:choquet:mil} &
-  Artifact~1 output &
+  Artefact~1 output &
   Analysis tab: ``Pattern Composition'' bar chart; pattern overlay map \\
 \hline
 \end{tabular}
@@ -267,7 +266,7 @@ These studies demonstrate that massive scale drives performance, but their datas
 \label{sec:bg:related:mil}
 
 Saldanha~et~al.~\cite{saldanha2023npj} used RetCCL embeddings (2048-d) with attention MIL, training on TCGA LUAD (566 patients) and validating externally on CPTAC (110 patients). Their main text highlights EGFR (external AUROC $0.76 \pm 0.03$); their Supplementary Data~1 gives, for the six genes targeted here, TCGA cross-validation AUROCs of 0.66 (TP53), 0.60 (EGFR), 0.48 (KRAS), 0.65 (STK11), 0.65 (KEAP1) and 0.38 (RBM10), and external AUROCs of 0.68, 0.76, 0.54, 0.72, 0.46 and 0.51.
-Tomita~et~al.~\cite{tomita2022tranon} used 747 slides from 232 DHMC patients (external validation on 111 CPTAC-3 cases) and compared fine-tuned CNNs with a logistic regression on the slide-level LUAD subtype distribution; the subtype-distribution model reached TP53 0.692 and EGFR 0.681 on the internal test set (the CNN: 0.713 and 0.799), while KRAS and STK11 stayed at chance.
+Tomita~et~al.~\cite{tomita2022tranon} used 747 slides from 232 Dartmouth-Hitchcock Medical Center (DHMC) patients (external validation on 111 CPTAC-3 cases) and compared fine-tuned CNNs with a logistic regression on the slide-level LUAD subtype distribution; the subtype-distribution model reached TP53 0.692 and EGFR 0.681 on the internal test set (the CNN: 0.713 and 0.799), while KRAS and STK11 stayed at chance.
 Notably, Tomita's use of subtype distributions as predictive features is conceptually related to the pattern-informed approach proposed in this book, though without the fuzzy-theoretic formulation.
 
 The GAMIL framework~\cite{gamil2025diagpath} used DINO self-supervised features with a two-stage MIL network on 2,221 LUAD slides to predict mutations in nine genes, validating externally on CAMS (256 slides) and TCGA (541 slides).
@@ -286,7 +285,7 @@ Table~\ref{tab:literature_comparison} summarises the quantitative landscape.
 \begin{table}[ht!]
 \centering
 \small
-\caption{Per-gene AUROC reported by published H\&E mutation-prediction studies in LUAD and by this book. Values are quoted as published; $N$ is the number of slides. n/a: gene not reported by the study; n.r.: not reported for LUAD. Footnotes give the provenance of each value.}
+\caption{Per-gene AUROC reported by published H\&E mutation-prediction studies in LUAD and by this book. Values are quoted as published; $N$ is the cohort size as reported by each study (slides or patients; see footnotes). n/a: gene not reported by the study; n.r.: not reported for LUAD. Footnotes give the provenance of each value.}
 \label{tab:literature_comparison}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{l c l r l c c c c c c}
@@ -563,18 +562,19 @@ In parallel, the tile-level fuzzy membership vectors
 $\{\mathbf{p}_1, \ldots, \mathbf{p}_{N_s}\}$ are passed through the
 discrete Choquet integral with a learned 2-additive fuzzy measure~\cite{grabisch1997kapprox} $g$.
 Following Section~\ref{sec:bg:choquet:secondorder}, the fuzzy measure is
-parameterised by Shapley values $\{\phi_k\}_{k=1}^{6}$ and pairwise
+parameterised by the singleton masses $\{m_k\}_{k=1}^{6}$ and pairwise
 interaction indices $\{I_{jk}\}_{j < k}$:
 \begin{equation}
 \label{eq:fuzzy_measure_method}
-g(A) = \sum_{k \in A} \phi_k + \sum_{\{j,k\} \subseteq A} I_{jk}, \quad A \subseteq \{1, \ldots, 6\}.
+g(A) = \sum_{k \in A} m_k + \sum_{\{j,k\} \subseteq A} I_{jk}, \quad A \subseteq \{1, \ldots, 6\},
 \end{equation}
+from which the per-pattern Shapley values $\phi_k = m_k + \tfrac{1}{2}\sum_{j \neq k} I_{jk}$ follow.
 
-The Shapley values~\cite{shapley1953value} are constrained to be non-negative and sum to~1 via a
+The singleton masses are constrained to be non-negative and sum to~1 via a
 softmax parameterisation:
 \begin{equation}
 \label{eq:shapley_param}
-\phi_k = \frac{e^{\psi_k}}{\sum_{l=1}^{6} e^{\psi_l}}, \quad \psi_k \in \mathbb{R} \text{ (unconstrained)}.
+m_k = \frac{e^{\psi_k}}{\sum_{l=1}^{6} e^{\psi_l}}, \quad \psi_k \in \mathbb{R} \text{ (unconstrained)}.
 \end{equation}
 
 The interaction indices are unconstrained; the specification adds
@@ -1165,11 +1165,11 @@ script) so that the fuzzy measure is learned end-to-end with
 backpropagation.
 Section~\ref{sec:meth:choquet:architecture} states the operator in
 its textbook form, a Choquet integral of a slide-level
-six-dimensional membership vector; the executed module departs from
-that form in one substantive respect, documented here because it is
-the mechanism behind Finding~6: \emph{the integral is taken over the
-tiles of the slide, once per pattern, rather than over a slide-level
-6-vector}.
+six-dimensional membership vector, and then adopts the per-pattern,
+tile-level form; the executed module implements the latter, documented
+here because it is the mechanism behind Finding~6: \emph{the integral
+is taken over the tiles of the slide, once per pattern, rather than
+over a slide-level 6-vector}.
 A slide-level mean membership vector has already discarded
 \emph{where} the patterns occur: two patterns can each cover 30\,\%
 of a slide without ever sharing a region.
@@ -1350,7 +1350,7 @@ Loss & BCE with logits, class-weighted & $\mathrm{pos\_weight}=n_{\mathrm{neg}}/
 
 %% FROM THESIS Section 6.2: Evaluation of Artifacts 2 and 3: Mutation Prediction
 % ============================================================================
-\section{Evaluation of Artifacts 2 and 3: Mutation Prediction}
+\section{Evaluation of Artefacts 2 and 3: Mutation Prediction}
 \label{sec:eval:mutation}
 % ============================================================================
 
@@ -1415,7 +1415,7 @@ FC-MIL &.716$\pm$.047 &.684$\pm$.037 &.658$\pm$.077 &
     Abl one-hot: purple hatched, FC-MIL: orange).
     The dashed horizontal line indicates random performance (AUROC~$= 0.5$).
     The upper-tier conditions (B2, PI-ABMIL, Abl one-hot, FC-MIL)
-    perform within $\pm 0.02$ AUROC on TP53, EGFR and STK11, with
+    perform within $\pm 0.02$ AUROC on TP53 and EGFR, with
     no single dominant winner across genes; PI-ABMIL leads on STK11
     and KEAP1, while FC-MIL leads on KRAS and RBM10
     (cf.~Table~\ref{tab:mutation_luad} for the column-wise maxima).
@@ -1640,8 +1640,8 @@ RBM10 & 0.642 & 0.640 & $-$0.002 \\
 
 \textbf{At the cohort mean PI-ABMIL is identical to B2}
 ($0.658$ vs $0.658$).
-Every per-gene delta sits below the $d \approx 1.2$ minimum
-detectable effect of a paired test with $K = 5$ folds
+Every per-gene delta sits below the $d_z \approx 1.2$ minimum
+detectable effect (MDE) of a paired test with $K = 5$ folds
 (Section~\ref{sec:eval:limitations}); none reaches statistical
 significance.
 The pretrained encoder neither benefits from nor is harmed by the
@@ -1755,7 +1755,7 @@ gene's ranking once Finding~1, RQ2(ii)
 per-slide ablation
 (Table~\ref{tab:enrichment_summary}) are read together; for
 STK11, KEAP1 and RBM10 the cohort-mean lift is sub-significant
-($\Delta < d \approx 1.2$ MDE with $K = 5$ folds) and is best
+($\Delta < d_z \approx 1.2$ MDE with $K = 5$ folds) and is best
 interpreted via the ontology-coverage taxonomy rather than as a
 positive contribution of the pattern channel.}
 \label{tab:gene_winners}
@@ -1771,7 +1771,7 @@ EGFR & B2 (embeddings) & 0.701 &
 STK11 & PI-ABMIL (ours) & 0.695 &
   Cohort-mean tie within fold variance; per-slide
   $\Delta_{\mathrm{pat}} = -5.5$\,pp (label-space mismatch:
-  signal in TME outside ANORAK simplex) \\
+  signal in the tumour microenvironment (TME), outside the ANORAK simplex) \\
 KEAP1 & PI-ABMIL (ours) & 0.610 &
   Cohort-mean tie within fold variance; per-slide
   $\Delta_{\mathrm{pat}} = -44.7$\,pp (no morphological
@@ -1895,7 +1895,7 @@ ontology-coverage taxonomy:
   \item \emph{Collapse-to-prior} (RBM10).
   Per-slide ablation shows every channel (combined, embedding-only,
   pattern-only) failing to depart from the prevalence
-  ($P(\mathrm{mut}) \approx 0.054$) on the representative case
+  ($P(\mathrm{mut}) \approx 0.07$) on the representative case
   (Figure~\ref{fig:rbm10_cleanest_null}).
   At 6.9\% prevalence (35 mutated slides out of 505) the model has
   too few positive examples to find a stable signature in any of
@@ -1935,7 +1935,7 @@ A linear-concatenation head (PI-ABMIL) cannot represent this AND
 ($w_l p_l + w_s p_s \neq p_l \cdot p_s$), so PI-ABMIL collapses on
 KRAS ($\Delta = -0.017$ vs.\ B2; Table~\ref{tab:p_vs_b2}).
 FC-MIL's Choquet integral, which has 15 trainable pairwise
-interaction indices in addition to 6 singleton Shapley values,
+interaction indices in addition to 6 singleton masses (from which the per-pattern Shapley values follow),
 learns $I_{\,\mathrm{lepidic,\,solid}} = +0.032$ (the largest of
 the 15 pairs) and recovers the top KRAS AUROC ($0.609$;
 Section~\ref{sec:eval:interp:choquet}, bottom panel of
@@ -1973,16 +1973,16 @@ preference.}
 The three regimes classify each gene by \emph{the kind of problem}
 its mutation prediction poses, not by \emph{which model happens to
 win}.
-That distinction is actionable: regime A cannot be improved by
+That distinction is actionable: Regime A cannot be improved by
 adding more handcrafted features at inference (the encoder is
 already saturated; gains require pretraining on more data or a
 better objective);
-regime B is fixed only by changing inputs, extending the ontology
+Regime B is fixed only by changing inputs, extending the ontology
 for label-space mismatch (STK11), adding a different modality for
 the no-morphological-projection case (KEAP1; e.g.\ multi-omics
 fusion), or acquiring more positive examples for collapse-to-prior
 (RBM10);
-regime C is fixed by replacing the additive head with a cross-term
+Regime C is fixed by replacing the additive head with a cross-term
 aggregator, which is exactly what FC-MIL's Choquet integral does
 (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
 The taxonomy is therefore the \emph{ontology-coverage}
@@ -2018,12 +2018,13 @@ In the figure, the three regimes are as follows.
     read; KRAS reaches $P = 0.965$ via the lepidic--solid
     co-presence that proxies the missing IMA class
     (Figures~\ref{fig:kras_lepidic_solid_proxy},~\ref{fig:kras_mu_subset_lattice}).
-The bottom band reports the cohort-level Hosmer--Lemeshow
-    verdict at the AUROC $0.70$ threshold:
+The bottom band reports the cohort-level verdict at the AUROC
+    $0.70$ threshold of Hosmer and Lemeshow~\cite{hosmer2000applied}
+    (Conclusive/Inconclusive; Section~\ref{sec:eval:mutation:luad}):
     Regime~A genes (TP53, EGFR) are Conclusive; the four
     Regime~B and~C genes are Inconclusive at population level.
 Note that the slide-level FN at the EGFR card does not
-    contradict EGFR's regime~A assignment: the cohort-mean
+    contradict EGFR's Regime~A assignment: the cohort-mean
     AUROC of $0.701$ is Conclusive, but the particular
     representative slide chosen for the case study falls in the
     false-negative tail of the score distribution
@@ -2093,7 +2094,7 @@ information that the head can read.
 This is consistent with Finding~1's observation that, across all
 six genes, the head (not the encoding) is the bottleneck.
 
-\textbf{The mechanism becomes visible only in regime~C of
+\textbf{The mechanism becomes visible only in Regime~C of
 Finding~2 (KRAS).}
 Within concatenation, fuzzy and crisp tie at $-0.004$
 (Table~\ref{tab:fuzzy_vs_crisp}); under FC-MIL's Choquet
@@ -2209,9 +2210,9 @@ Figure~\ref{fig:choquet_regimes}).
   \label{fig:kras_two_routes}
 \end{figure}
 
-\paragraph{Two B3 anomalies, one regime each.}
+\paragraph{Two B3 anomalies, one mechanism each.}
 
-\emph{RBM10: low-prevalence regulariser regime}
+\emph{RBM10: low-prevalence regulariser effect}
 (Figure~\ref{fig:b3_regimes}, left).
 B3 ($0.653$) is the only condition in the table where the
 pattern-only stream beats the embedding-only baseline
@@ -2221,11 +2222,11 @@ RBM10 is the lowest-prevalence gene at 6.9\% (35 mutated slides of
 is roughly $85\times$ smaller than B2's 512-d input and acts as
 an implicit regulariser on a head that B2 over-parameterises.
 This is consistent with RBM10's collapse-to-prior diagnosis from
-Finding~2 (regime~B): B3 wins by \emph{not} having room to
+Finding~2 (Regime~B): B3 wins by \emph{not} having room to
 overfit, not by having found discriminative signal in the pattern
 simplex.
 
-\emph{EGFR: concentrated-signal regime}
+\emph{EGFR: concentrated-signal case}
 (Figure~\ref{fig:b3_regimes}, centre).
 For EGFR the slide-level pattern composition, particularly the
 lepidic-predominant architecture documented as EGFR-enriched in
@@ -2251,7 +2252,7 @@ classifier captures most of what attention-weighted aggregation
 \emph{over the pattern channel} captures, and Finding~5 reads it
 alongside the rest of the XGBoost benchmark.
 
-\emph{Default regime: TP53, STK11, KEAP1, KRAS}
+\emph{Default case: TP53, STK11, KEAP1, KRAS}
 (Figure~\ref{fig:b3_regimes}, right).
 On the remaining four genes neither anomaly applies and the
 canonical ordering B2~$>$~B3~$>$~B1 holds
@@ -2264,16 +2265,16 @@ more information than slide-level averaging.
   \centering
   \includegraphics[width=\textwidth]{chapters/figures/b3_regimes.png}
   \caption[When does the pattern-only stream (B3) catch up?]{%
-    Two regimes explain every B3 anomaly in
+    Two mechanisms explain every B3 anomaly in
     Table~\ref{tab:mutation_luad}.
-    \emph{Left}: in the low-prevalence regime (RBM10, 6.9\%), B3's
+    \emph{Left}: in the low-prevalence case (RBM10, 6.9\%), B3's
     6-d input acts as an implicit regulariser against B2's 512-d
     embedding ($\sim$$85\times$ smaller), and B3 outperforms B2.
-    \emph{Centre}: in the concentrated-signal regime (EGFR, signal in
+    \emph{Centre}: in the concentrated-signal case (EGFR, signal in
     1--2 patterns), the argmax of the 6-d vector and the slide-level
     mean of ``\% lepidic'' both carry most of the signal, so B1 ties
     B3.
-    \emph{Right}: when neither regime applies (TP53, STK11, KEAP1,
+    \emph{Right}: when neither mechanism applies (TP53, STK11, KEAP1,
     KRAS), the canonical hierarchy B2~$>$~B3~$>$~B1 is recovered.}
   \label{fig:b3_regimes}
 \end{figure}
@@ -2299,7 +2300,7 @@ Finding~2:
 
 \paragraph{Top: EGFR ($0.634$).}
 The single-gene exception is consistent with the
-concentrated-signal regime introduced as the EGFR anomaly in
+concentrated-signal case introduced as the EGFR anomaly in
 Finding~4 (Figure~\ref{fig:b3_regimes}, centre):
 EGFR mutations are associated with lepidic-predominant
 morphology accompanied by papillary
@@ -2317,20 +2318,20 @@ below random.}
 These two below-chance results are not B1 failure modes; they are
 B1 \emph{success at measuring the absence of signal in the
 simplex} for these genes, from a different angle than the
-per-slide ablation already used in Finding~2 (regime~B): if a
+per-slide ablation already used in Finding~2 (Regime~B): if a
 calibrated XGBoost on slide-level pattern frequencies cannot reach
 random, then any architecture downstream of the same pattern
 features is unlikely to find what is not there.
 The result is consistent with the no-morphological-projection
 diagnosis for KEAP1 and the collapse-to-prior diagnosis for RBM10,
 and it is reproduced by the Choquet branch behaviour in
-Finding~6 from yet a third angle (engaged-but-unproductive
-regime).
+Finding~6 from yet a third angle (the engaged-but-unproductive
+behaviour of Regime~B).
 
 \paragraph{Mean.}
 The cohort mean of $0.530$ (Figure~\ref{fig:b1_per_gene}, dashed)
 is well above random but well below B2: B1 is non-trivial for the
-four other genes (in the regime where signal is spread across
+four other genes (in the setting where signal is spread across
 patterns and within-slide attention matters), yet the
 attention-weighted aggregation that B3 and B2 perform extracts
 substantially more discriminative information than slide-level
@@ -2360,18 +2361,19 @@ Structural Taxonomy}
 FC-MIL is the dual-pathway architecture: the same ABMIL encoder as
 B2 (operating on the 512-d CTransPath embedding), plus a parallel
 Choquet integral branch on the 6-d pattern probabilities with a
-21-parameter 2-additive fuzzy measure (6 singleton Shapley values
-$\phi_k$, 15 pairwise interaction indices $I_{kl}$).
+21-parameter 2-additive fuzzy measure (6 singleton masses $m_k$,
+from which the Shapley values $\phi_k$ follow, and 15 pairwise
+interaction indices $I_{kl}$).
 Total trainable parameters $\sim 266\,000$.
 The comparison FC-MIL vs.\ B2 isolates the contribution of the
 Choquet branch on top of the shared ABMIL encoder.
 At the cohort mean FC-MIL ($0.653$) is non-inferior to B2 ($0.658$)
 within fold variance ($\Delta = -0.005$, below the $d \approx 1.2$
 MDE bound; Section~\ref{sec:eval:limitations}); the per-gene
-behaviour, however, splits into three regimes that map directly
-onto the structural taxonomy of Finding~2.
+behaviour, however, splits into three behaviours that map directly
+onto the three Regimes of Finding~2.
 
-\paragraph{Constructive: KRAS only (regime~C of Finding~2).}
+\paragraph{Constructive: KRAS only (Regime~C of Finding~2).}
 The branch locks onto a stable cross-term:
 $I_{\,\mathrm{lepidic,\,solid}} = +0.032$, the largest of the 15
 pairs (Table~\ref{tab:choquet_interactions}), with a secondary
@@ -2391,14 +2393,15 @@ slide's actual lepidic and solid memberships; $I = +0.032$ is a
 mass of the fuzzy measure, not a percentage-point uplift, and does
 not translate to a uniform per-slide change in $P(\mathrm{mut})$.
 
-\paragraph{Silent: TP53, EGFR (regime~A of Finding~2).}
+\paragraph{Silent: TP53, EGFR (Regime~A of Finding~2).}
 The branch trains to a near-uniform fuzzy measure
 ($\phi_k \approx 1/6$ for all $k$, $|I_{kl}| \ll 0.1$), so the
 Choquet integral reduces to an additive weighted average and
 contributes no extra discriminative structure.
 The shared embedding pathway already saturates the morphological
-signal (Finding~2, regime~A); $|\Delta\mathrm{AUROC}| \leq 0.005$
-between FC-MIL and B2 with $\Delta\sigma < 0$
+signal (Finding~2, Regime~A); $|\Delta\mathrm{AUROC}| \leq 0.017$
+between FC-MIL and B2 (TP53 $-0.002$, EGFR $-0.017$, both within
+fold variance) with $\Delta\sigma < 0$
 (Figure~\ref{fig:choquet_variance_map}, lower-left quadrant: ``not
 engaged'').
 The branch is inert by saturation: no engagement, no harm.
@@ -2407,10 +2410,10 @@ indices remain readable as evidence that no pattern-level
 preference is needed for these two genes.
 
 \paragraph{Engaged but unproductive: STK11, KEAP1, RBM10
-(regime~B of Finding~2).}
+(Regime~B of Finding~2).}
 The branch trains over a feature space that carries no
 discriminative signal (the three out-of-ontology sub-mechanisms
-of regime~B), and exhibits three different forms of unproductive
+of Regime~B), and exhibits three different forms of unproductive
 exploration:
 \begin{itemize}
   \item \emph{KEAP1 (spread).}
@@ -2448,7 +2451,7 @@ exploration:
   near-zero parameters.
   The cohort-mean lift over B2 originates entirely in the shared
   embedding pathway: at 6.9\% prevalence the dual-pathway training
-  regime perturbs the embedding loss in a way that, on this
+  protocol perturbs the embedding loss in a way that, on this
   low-prevalence gene, happens to produce a slight improvement,
   but the Choquet branch carries no signal.
   Equivalently, FC-MIL on RBM10 behaves like an ensemble whose
@@ -2468,28 +2471,28 @@ The variance axis of Figure~\ref{fig:choquet_variance_map}
 single near-uniform fixed point), engaged-but-unproductive branches
 \emph{raise} it (each fold's optimiser explores a different
 unstable subset).
-The two diagnostics together separate regime~A from regime~B at the
+The two diagnostics together separate Regime~A from Regime~B at the
 parameter level, and confirm that the only gene where the Choquet
 branch operates as an active discriminative module is KRAS
-(regime~C).
+(Regime~C).
 
 \begin{figure}[!tbp]
   \centering
   \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{chapters/figures/choquet_regimes.png}
   \caption[When does the Choquet branch help, hurt, or stay
     neutral?]{%
-    Three regimes characterise FC-MIL across the six target genes,
-    aligned with the structural taxonomy of Finding~2.
-    \emph{Left}: constructive (KRAS, regime~C), the Choquet
+    Three behaviours characterise FC-MIL across the six target genes,
+    one per Regime of Finding~2.
+    \emph{Left}: constructive (KRAS, Regime~C), the Choquet
     branch captures the lepidic$\times$solid IMA proxy
     ($I = +0.032$; Table~\ref{tab:choquet_interactions}) and FC-MIL
     beats B2.
     \emph{Centre}: engaged-but-unproductive sub-case ``spread''
-    (KEAP1, regime~B/no-morphological-projection), probability
+    (KEAP1, Regime~B/no-morphological-projection), probability
     mass diffused across all six patterns, no pair to capture,
     FC-MIL underperforms both B2 and PI-ABMIL.
     \emph{Right}: silent + engaged-but-unproductive sub-cases
-    (TP53/EGFR in regime~A; STK11/RBM10 in regime~B), 
+    (TP53/EGFR in Regime~A; STK11/RBM10 in Regime~B), 
     near-uniform Shapley values and small $|I_{kl}|$;
     indistinguishable on the AUROC axis but separable on the
     variance axis (Figure~\ref{fig:choquet_variance_map}).}
@@ -2505,9 +2508,9 @@ branch operates as an active discriminative module is KRAS
     across folds (y), both FC-MIL\,$-$\,B2
     (Table~\ref{tab:mutation_luad}).
     Marker colours follow Finding~2's structural taxonomy:
-    \textcolor[HTML]{27AE60}{green}~$=$~regime~C constructive (KRAS);
-    \textcolor[HTML]{2874A6}{blue}~$=$~regime~A silent (TP53, EGFR);
-    \textcolor[HTML]{E67E22}{orange}~$=$~regime~B engaged-but-unproductive
+    \textcolor[HTML]{27AE60}{green}~$=$~Regime~C constructive (KRAS);
+    \textcolor[HTML]{2874A6}{blue}~$=$~Regime~A silent (TP53, EGFR);
+    \textcolor[HTML]{E67E22}{orange}~$=$~Regime~B engaged-but-unproductive
     (STK11, KEAP1, RBM10).
     The four quadrants then distinguish productive vs.\ unproductive
     engagement of the Choquet branch:
@@ -2525,7 +2528,7 @@ Finding~6 attributes the KRAS gain of FC-MIL to the tile-level
 integral of Section~\ref{sec:impl:choquet:module}, which evaluates
 the co-presence term on sets of tiles.
 To test that attribution, a control module with the textbook
-formulation of Section~\ref{sec:meth:choquet:architecture} was
+scalar formulation of Equation~\ref{eq:choquet} was
 trained on the same 505 slides and the same folds: a normalised,
 monotone 2-additive capacity over the six patterns with exact
 Shapley/M\"obius bookkeeping, and the Choquet integral of a
@@ -2578,7 +2581,7 @@ proprietary studies.
 \begin{itemize}
     \item \textbf{vs.\ Coudray et al.\ (2018):} Coudray's per-slide AUCs
     (TP53 0.760, EGFR 0.826, KRAS 0.733, STK11 0.856, KEAP1 0.675)
-    exceed this book's results on every gene except KEAP1.
+    exceed this book's results on all five shared genes.
     However, Coudray used a single held-out test split of 62 slides (not
     cross-validation), an end-to-end Inception-v3 trained directly with
     mutation labels (no MIL), and a smaller LUAD-only cohort of 382 slides.
@@ -2609,7 +2612,7 @@ proprietary studies.
     pretrained on $\sim$15M histopathology
     tiles~\cite{wang2022ctranspath}, vs.\ RetCCL, a ResNet-50
     contrastive model~\cite{wang2023retccl}); (ii)~the embedding
-    dimensionality (512-d vs.\ 2048-d), which is favourable under
+    dimensionality (768-d projected to 512-d vs.\ 2048-d), which is favourable under
     data scarcity (sample-complexity argument); and (iii)~the
     domain-specific fine-tuning of CTransPath with FuzzyArcLoss~V2
     on the six LUAD patterns (Artefact~1,
@@ -2653,7 +2656,7 @@ proprietary studies.
 \textbf{Regarding large-scale studies:}
 The AUROCs of 0.82--0.96 reported by DeepGEM (3,637 patients from 16
 hospitals) and 0.890 by EAGLE (8,461 slides) represent a different
-data regime entirely (values as published; see
+data-scale band entirely (values as published; see
 Table~\ref{tab:literature_comparison} in
 Section~\ref{sec:bg:related:gap}).
 These results reflect the advantage of massive proprietary clinical data
@@ -2664,22 +2667,6 @@ structural and not closable within the scope of any study relying on
 public data.
 
 
-% ============================================================================
-% REWRITTEN SECTION — Chapter 6: sec:eval:interpretability
-% Replaces the placeholder/hypothetical text with real observations
-% from the 36 trained attention map figures (6 genes × 3 TP + 3 TN)
-% generated using real ABMIL checkpoints from the patched benchmark run.
-%
-% Figures referenced (place in figures/attention_maps_v2/{GENE}/):
-%   TP53:  TP_rank1_TCGA-99-8025-01A-01-.png
-%          TN_rank1_TCGA-49-4510-01Z-00-.png
-%   EGFR:  TP_rank1_TCGA-86-8280-01A-01-.png
-%   KRAS:  TP_rank1_TCGA-55-7815-01A-01-.png
-%   STK11: TP_rank1_TCGA-49-AAR0-11A-01-.png
-%   KEAP1: TP_rank1_TCGA-49-AAR9-01Z-00-.png
-%
-% Also updated: sec:eval:lchai (36 slides, real checkpoints)
-% ============================================================================
 
 % ---------- chapter references (chapterbib) ----------
 \bibliographystyle{spbasic}

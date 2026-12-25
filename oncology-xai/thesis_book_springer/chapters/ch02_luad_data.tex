@@ -33,12 +33,12 @@ This paradigm (tile extraction, feature encoding, and aggregation) forms the bac
 % ============================================================================
 
 Lung adenocarcinoma (LUAD) is the most common histological subtype of non-small-cell lung cancer, accounting for approximately 40\% of all lung malignancies~\cite{who2021thoracic}.
-Computationally, LUAD defines a structured multi-class classification problem at the tile level (six histological growth patterns recognised by the WHO) and a binary prediction problem at the slide level (somatic mutation status per gene).
+Computationally, LUAD defines a structured multi-class classification problem at the tile level (six histological growth patterns: the five WHO~2021 patterns plus the ANORAK cribriform label) and a binary prediction problem at the slide level (somatic mutation status per gene).
 
 A critical characteristic of LUAD is \emph{intra-tumoral heterogeneity}: most tumours exhibit a mixture of two or more patterns within the same slide~\cite{warth2012interobserver}.
 This heterogeneity has two computational consequences.
 First, tile-level classification must cope with continuous morphological transitions between patterns rather than clean boundaries, the primary motivation for FuzzyArcLoss~V2's adaptive margin mechanism (Chapter~\ref{ch:methodology}).
-Second, slide-level mutation prediction must aggregate information from a heterogeneous collection of tiles, each potentially representing a different pattern, the motivation for the Fuzzy Choquet integral's capacity to model interactions between co-occurring patterns (Artifact~3).
+Second, slide-level mutation prediction must aggregate information from a heterogeneous collection of tiles, each potentially representing a different pattern, the motivation for the Fuzzy Choquet integral's capacity to model interactions between co-occurring patterns (Artefact~3).
 
 The detailed clinical descriptions of the six histological patterns, their morphological features, grading significance, molecular correlates, and treatment implications are presented later in this chapter (Sections~\ref{sec:uc:luad_histology}--\ref{sec:uc:gene_walkthrough}).
 
@@ -458,7 +458,7 @@ make tile-level classification inherently ambiguous, the downstream
 mutation inference stage must operate on case-level morphological
 distributions rather than relying on any single tile's
 classification, exactly the
-regime where the Fuzzy Choquet aggregation
+setting where the Fuzzy Choquet aggregation
 (Section~\ref{sec:bg:choquet}) provides its greatest benefit.
 
 %% FROM THESIS Section 3.3: Molecular Landscape: Mutations, Morphology, and Treatment
@@ -532,11 +532,11 @@ A growing body of evidence shows that certain driver mutations
 reshape the tumour's microscopic architecture in statistically
 predictable, heterogeneous ways.
 The per-gene morphology--mutation associations relevant to this
-thesis (together with the biology, the a priori discrimination
+book (together with the biology, the a priori discrimination
 mode, the targeted therapy, and the supporting literature
 citations) are summarised in Table~\ref{tab:gene_unified}.
 These associations are the biological foundation of the entire
-thesis: if an algorithm can recognise the histological patterns and
+book: if an algorithm can recognise the histological patterns and
 learn which pattern distributions are associated with which mutations,
 it can bridge the gap between the microscope and molecular profiling.
 
@@ -606,7 +606,7 @@ RBM10~\cite{tcga2014luad}.}
 \midrule
 
 \textit{TP53} & 50.3\,\% & TS &
-Solid · micropapillary; nuclear pleomorphism, high-grade &
+Solid, micropapillary; nuclear pleomorphism, high-grade &
 p53 loss releases the cell-cycle brake; dedifferentiation &
 \textsc{Direct (saturable)} &
 None targeted; IO if TMB high; chemotherapy standard
@@ -628,7 +628,7 @@ NRF2 pathway inhibitors (early trials); concurrent
 \\[1pt]
 
 \textit{EGFR} & 14.7\,\% & OG &
-Lepidic · papillary; low atypia, well-differentiated &
+Lepidic, papillary; low atypia, well-differentiated &
 RTK growth signal; proliferation without genomic instability &
 \textsc{Direct (saturable)} &
 Osimertinib (1L, 3rd-gen TKI); erlotinib/\allowbreak gefitinib/\allowbreak afatinib;
@@ -861,7 +861,7 @@ predicts that an aggregator
 $f: \{(\mathbf{x}_i, \mathbf{p}_i)\}_{i=1}^{N_s} \to [0,1]^6$
 that consumes both channels strictly dominates an aggregator
 $f': \{\mathbf{x}_i\}_{i=1}^{N_s} \to [0,1]^6$ that consumes only the
-embedding, in the data-scarce regime $|\mathcal{S}| < 700$, and that
+embedding, in the data-scarce setting $|\mathcal{S}| < 700$, and that
 the resulting per-tile pattern channel makes the prediction auditable
 in a way that the embedding-only baseline cannot.
 The benchmark of Chapter~\ref{book:mil} tests both clauses
@@ -895,7 +895,7 @@ each artefact actually consumes.
 \textbf{Dataset} & \textbf{Task} & \textbf{Samples} & \textbf{Classes} & \textbf{Labels} \\
 \hline
 Zenodo (Anorak) & Pattern classification & 637 tiles & 6 patterns & Expert pathologist \\
-TCGA-LUAD & Mutation prediction & 687 WSIs & Binary per gene & WXS (MAF files) \\
+TCGA-LUAD & Mutation prediction & 505 WSIs (from a 687-WSI lung inventory) & Binary per gene & WXS (MAF files) \\
 \hline
 \end{tabular}
 \end{table}
@@ -927,7 +927,7 @@ A3 (FC-MIL) & WSI bag &
 $\{\mathbf{p}_i\}_{i=1}^{N_s}$, $\mathbf{p}_i \in \Delta^5$
 (plus shared $\mathbf{x}_i$ branch) &
 $[0,1]^6$ (per-gene) &
-$|\mathcal{S}| = 687$ WSIs / 668 patients \\
+$|\mathcal{S}| = 505$ WSIs / 505 patients (benchmark cohort) \\
 \hline
 \end{tabular}}
 \end{table}
@@ -1010,7 +1010,8 @@ was detected by bulk DNA sequencing of a macrodissected tissue fragment.
 This distinction has a direct consequence for the two stages of the
 pipeline:
 \begin{itemize}
-    \item \textbf{Stage~1 (Pattern classification):}
+    \item \textbf{Stage~1 (Pattern classification; stage numbering of
+    Figure~\ref{fig:implementation_pipeline}):}
     The model is trained with spatially precise ground truth
     (\texttt{.mat} masks).
     Errors at this stage are classification errors (the model assigns
@@ -1114,7 +1115,7 @@ $\times$ 3-seed cross-validation (15 runs per method).
 This limited dataset size has two important consequences: first, it
 constrains the complexity of the classification model (favouring
 parameter-efficient architectures); second, it necessitates training
-strategies that are robust to small-sample regimes, such as strong data
+strategies that are robust to small-sample settings, such as strong data
 augmentation and angular margin losses that enforce well-separated
 embeddings.
 
@@ -1158,9 +1159,9 @@ Each WSI was digitised at $20\times$ or $40\times$ magnification using
 scanners at contributing institutions across the United States.
 The slides are publicly accessible without controlled-access approval.
 
-From the TCGA-LUAD project on the GDC (which has expanded since its
-initial release) 687 slides from 668 unique patients of the TCGA
-lung projects were successfully downloaded and processed; the
+From the TCGA lung projects on the GDC (TCGA-LUAD, which has expanded
+since its initial release, and TCGA-LUSC) 687 slides from 668 unique
+patients were successfully downloaded and processed; the
 separation of adenocarcinoma (LUAD) from squamous (LUSC) cases is
 made afterwards, by cross-referencing each patient against the
 project mutation files (Section~\ref{sec:uc:tcga:genes}).
@@ -1173,7 +1174,7 @@ experiments to prevent data leakage between slides from the same patient.
 \textbf{Slide characteristics.}
 Each WSI contains between 5,000 and 80,000 tissue-containing tiles at
 $20\times$ magnification after background filtering (Otsu thresholding
-on the saturation channel in HSV colour space).
+on a greyscale thumbnail).
 The median slide contains approximately 25,000 tiles.
 Tiles were extracted at $224 \times 224$ pixels without overlap, and
 tiles with less than 50\% tissue content were discarded.
@@ -1339,10 +1340,6 @@ The two steps account exactly for the $687 - 505 = 182$ slides that
 do not enter the benchmark ($19 + 150 + 13$); the 505 retained
 slides belong to 505 distinct patients, so slide-level and
 patient-level cross-validation splits coincide.
-In the full 687-slide inventory the raw label counts were 261
-(TP53), 140 (KRAS), 98 (KEAP1), 78 (EGFR), 68 (STK11) and 37 (RBM10);
-these figures are diluted by the 163 excluded patients, whose rows
-are all-zero, and are reported only to document the derivation.
 Each slide carries an independent binary label
 (``mutated'' or ``wild-type'') for \emph{each} of the six genes, a
 single slide can be simultaneously mutated for one gene and wild-type
@@ -1660,7 +1657,7 @@ external researchers.}
 \textbf{Study / Dataset} & \textbf{Patients} & \textbf{Data access} &
 \textbf{Source} \\
 \hline
-\textbf{This book} & \textbf{505} (668 in inventory) & \textbf{Public} &
+\textbf{This book} & \textbf{505} (668 in the lung inventory) & \textbf{Public} &
 \textbf{TCGA-LUAD} \\
 \hline
 Coudray et al.~\cite{coudray2018classification} & 382 & Public & TCGA-LUAD \\
@@ -1685,8 +1682,9 @@ addressed by one of the artefacts of
 Section~\ref{sec:uc:artifact_vision}.
 
 \textbf{(i)~Parameter efficiency at the tile level.}
-With approximately $637/6 \approx 106$ tiles per class in the ANORAK
-training set, the pattern classifier cannot afford the parameter
+With approximately $637/6 \approx 106$ tiles per class in the full
+ANORAK dataset (55--145 training tiles per class after the 80/20
+split), the pattern classifier cannot afford the parameter
 budget of standard sub-centre or prototype-rich variants;
 this constraint motivates the single-prototype-per-class design of
 \textbf{FuzzyArcLoss V2} ($6 \times 512 = 3{,}072$ prototype
@@ -1706,7 +1704,7 @@ This is the design rationale for \textbf{Pattern-Informed ABMIL} and
 \textbf{Fuzzy Choquet MIL}.
 
 \textbf{(iii)~Variance-aware evaluation.}
-With $\sim 137$ slides per held-out fold, single-split AUROC estimates are
+With $\sim 101$ slides per held-out fold, single-split AUROC estimates are
 high-variance ($\sigma_{\mathrm{AUROC}} \approx 0.05$--$0.10$ in
 practice).
 Reliable comparison therefore requires stratified $K$-fold
@@ -1778,16 +1776,17 @@ GDC REST API.
 The download pipeline performs the following steps:
 
 \begin{enumerate}
-    \item \textbf{Query the GDC API} for diagnostic whole-slide images
-    from the TCGA-LUAD project. The query restricts results to SVS-format
-    files classified as diagnostic slides, excluding frozen-section and
-    tissue-slide images that are unsuitable for morphological analysis.
-    \item \textbf{Deduplicate} by selecting one slide per patient,
-    preferring primary tumour samples (sample type code \texttt{01A})
-    over recurrence or metastasis.
-    Note that 19 patients in the final cohort retained more than one slide
-    (e.g.\ both a diagnostic DX and a tissue-sample BS section); all such
-    slides were included to maximise the usable dataset.
+    \item \textbf{Query the GDC API} for whole-slide images of the
+    TCGA lung projects (TCGA-LUAD and TCGA-LUSC). The query restricts
+    results to SVS-format H\&E slides (diagnostic DX and tissue-sample
+    BS sections), excluding frozen-section images that are unsuitable
+    for morphological analysis.
+    \item \textbf{Keep every available slide.} No deduplication is
+    applied at download time: 19 patients contributed more than one
+    slide (e.g.\ both a DX and a BS section), and all such slides were
+    retained in the inventory to maximise the usable dataset; the
+    one-slide-per-patient rule is applied later, when the benchmark
+    cohort is defined (Section~\ref{sec:uc:tcga:genes}).
     \item \textbf{Download} each SVS file via the GDC data endpoint with
     retry logic (exponential backoff, maximum 5 retries).
     \item \textbf{Verify} file integrity by checking that each downloaded
@@ -1974,8 +1973,9 @@ pathologist annotations; it is described in
 Section~\ref{sec:impl:lchai:pen_filters}.
 
 \paragraph{Impact on downstream performance.}
-The filtering pipeline typically rejects 15--25\% of tile candidates
-on curated TCGA slides.
+Stages~1--2 of the filtering pipeline typically reject a further
+15--25\% of the tile candidates that pass the Stage~0 tissue mask on
+curated TCGA slides.
 By removing non-tissue tiles, the pattern composition estimates
 become more accurate (no background tiles classified as a histological
 pattern), and the attention mechanism in Artefacts~2 and~3 operates on
@@ -1988,12 +1988,12 @@ a cleaner bag of instances, reducing noise in mutation predictions.
 % ============================================================================
 
 The tile-level pipeline transforms a whole-slide image into a set of feature representations suitable for downstream classification and aggregation.
-This pipeline is shared by all experimental conditions and consists of four stages.
+This pipeline is shared by all experimental conditions and consists of three stages (tissue detection and tiling, feature extraction, and the 4-channel input with tissue mask); the fourth step, pattern inference, is the subject of Chapter~\ref{book:fuzzyarcloss}.
 
 \subsection{Tissue Detection and Tiling}
 \label{sec:meth:tiling}
 
-Given a WSI in Aperio SVS format, tissue regions are segmented from the glass background using Otsu thresholding~\cite{otsu1979threshold} on the saturation channel of the HSV colour space.
+Given a WSI in Aperio SVS format, tissue regions are segmented from the glass background using Otsu thresholding~\cite{otsu1979threshold} on a greyscale thumbnail (mean of the RGB channels).
 Connected components smaller than $64 \times 64$ pixels at the target magnification are discarded as debris.
 The remaining tissue area is partitioned into non-overlapping tiles of $224 \times 224$ pixels at $20\times$ magnification (approximately $0.50\,\mu\text{m/pixel}$).
 Tiles with less than 50\% tissue content (measured as the fraction of foreground pixels after thresholding) are excluded.
@@ -2057,7 +2057,7 @@ While the literature uses embedding dimensions ranging from 512
 (CTransPath~\cite{wang2022ctranspath}) to 2048 (RetCCL~\cite{wang2023retccl}), the lower
 dimensionality is additionally advantageous under data scarcity
 because it reduces the risk of overfitting in downstream models
-operating on $\sim$687 slides.
+operating on 505 slides.
 
 \subsection{4-Channel Input with Tissue Mask}
 \label{sec:meth:mask_channel}
@@ -2081,8 +2081,8 @@ tissue mask is derived from the expert-annotated \texttt{.mat} files
 by thresholding non-zero pixels.
 During inference on TCGA whole-slide images, no expert masks are
 available; the tissue mask is instead generated automatically via
-Otsu thresholding~\cite{otsu1979threshold} on the saturation channel
-of the HSV colour space.
+Otsu thresholding~\cite{otsu1979threshold} on a greyscale thumbnail
+(Section~\ref{sec:meth:tiling}).
 Both masks encode the same binary semantic information
 (tissue~$= 1$, background~$= 0$), and Otsu-based tissue
 segmentation is the standard approach in computational
@@ -2171,7 +2171,7 @@ This observation informs a key argument of this book: with limited data, methodo
 
 \paragraph{Backbone selection rationale.}
 Histological patterns are strongly multi-modal within the same semantic
-class due to staining variation, scanner differences, artifacts,
+class due to staining variation, scanner differences, artefacts,
 magnification effects, and transitional morphology.
 Foundation models (UNI, UNI2-h~\cite{chen2024uni}) provide strong priors
 for texture and structure, while domain-specific histology backbones
@@ -2346,8 +2346,9 @@ All six experimental conditions (B1: XGBoost floor baseline;
 B2: ABMIL ceiling baseline on embeddings; B3: ABMIL on patterns;
 PI-ABMIL, ours; A: crisp ablation; FC-MIL, ours) share the same
 fold splits.
-Conditions B2, B3, PI-ABMIL and A evaluate Artefact~2 under different
-input representations, while condition FC-MIL evaluates Artefact~3.
+Condition PI-ABMIL is Artefact~2; B2, B3 and A are the baselines and
+the crisp ablation against which it is evaluated, and condition FC-MIL
+evaluates Artefact~3.
 
 \subsection{Performance Metrics Used in the Experiments}
 \label{sec:meth:eval:metrics}

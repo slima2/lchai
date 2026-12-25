@@ -14,7 +14,8 @@
 All experiments were conducted on a single workstation equipped with the following hardware:
 
 \begin{itemize}
-    \item \textbf{GPU:} 6$\times$ NVIDIA H100 80\,GB HBM3 (used for embedding extraction and data-parallel multi-GPU training).
+    \item \textbf{GPU:} 6$\times$ NVIDIA H100 80\,GB HBM3 (all six used in parallel for embedding extraction; a single GPU per run
+for model training, see below).
     \item \textbf{CPU:} AMD EPYC 9654 96-core processor.
     \item \textbf{RAM:} 1.5\,TB DDR5.
     \item \textbf{Storage:} 30\,TB NVMe SSD array for WSI storage and tile caching.
@@ -285,7 +286,7 @@ classifier's projection head reduces this to 512 (a single linear
 layer of $768 \times 512 + 512 = 393{,}728$ parameters,
 Section~\ref{sec:impl:pattern}).
 Going to a higher embedding dimension is not, on its own, an
-obvious improvement: with $N=505$ benchmark slides the data-scarcity regime
+obvious improvement: with $N=505$ benchmark slides the data-scarcity setting
 of Chapter~\ref{book:luad} argues against widening the input
 dimension of the MIL aggregator unless it brings genuinely richer
 features.
@@ -377,7 +378,7 @@ and~\ref{book:mil}:
 \end{itemize}
 
 This appendix is intentionally kept as a cross-reference to avoid
-duplication with the implementation chapter.
+duplication with Chapters~\ref{book:fuzzyarcloss} and~\ref{book:mil}.
 
 
 \section{Parameter Count Derivations}
@@ -392,12 +393,12 @@ parameters (weights + bias); a layer without bias omits the
 $d_{\text{out}}$ term; layer normalisation adds $2 \times d$ parameters
 (scale and shift).
 
-\subsection{ABMIL: Condition P (input\_dim = 518)}
+\subsection{PI-ABMIL (input\_dim = 518)}
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{Parameter count for Pattern-Informed ABMIL (condition~P,
+\caption{Parameter count for Pattern-Informed ABMIL (PI-ABMIL,
 $\text{input\_dim} = 518$, $\text{hidden} = 256$, $\text{attn} = 128$).}
 \label{tab:params_abmil_detail}
 \begin{tabular}{l l r}

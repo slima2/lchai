@@ -627,8 +627,15 @@ treatment options, and relevant disclaimers.
     Patterns (orange), Diagnosis (green), Genes (red) and
     Treatments (purple). Solid lines represent asserted/curated relations;
     dashed lines represent inferred relations from the DeepSearch pipeline.
-    KRAS [POS] and TP53 [POS] are linked to their respective targeted therapies
-    (sotorasib, adagrasib for KRAS; checkpoint-related for TP53).
+    KRAS [POS] is linked to its targeted therapies (sotorasib, adagrasib)
+    and the session checkpoint additionally flags EGFR [POS], linked to the
+    EGFR TKIs (erlotinib, gefitinib, afatinib, osimertinib); TP53 [POS] has
+    no approved targeted therapy and therefore carries no treatment edge.
+    The session header reports 21 nodes and 28 edges for this snapshot; the
+    canonical case graph of Section~\ref{sec:impl:ontology:case_graph}
+    (22 nodes, 31 edges) corresponds to the Chapter~\ref{book:interpretability}
+    predictions (KRAS [POS], TP53 [POS]), see the note on session checkpoints
+    at the start of Section~\ref{sec:impl:lchai}.
     The graph can be exported in OWL/RDF format for downstream ontological analysis.}
 \label{fig:lchai_v2_graph}
 \end{figure}
@@ -933,8 +940,12 @@ knowledge bases.
 
 The rendered case graph for TCGA-55-7815 is shown in
 Figure~\ref{fig:lchai_v2_graph} (Section~\ref{sec:impl:lchai:ui:graph}).
-The graph contains 22 nodes and 31 edges (30 curated + 1 DeepSearch-discovered),
-dynamically assembled from the curated knowledge base and active
+The graph contains 22 nodes and 31 edges (30 curated + 1 DeepSearch-discovered)
+when assembled from the canonical Chapter~\ref{book:interpretability}
+predictions (the interactive snapshot reproduced in
+Figure~\ref{fig:lchai_v2_graph} shows 21 nodes and 28 edges because the
+session checkpoint also flags EGFR positive; see the note at the start of
+Section~\ref{sec:impl:lchai}), dynamically assembled from the curated knowledge base and active
 discovered relations based on the case's pattern composition
 (micropapillary-predominant, 79.4\%) and mutation predictions
 (KRAS [POS] and TP53 [POS]).

@@ -78,6 +78,9 @@ This glossary provides definitions of the medical and technical terms used throu
 \item[DeepSHAP] A variant of SHAP for deep neural networks that combines DeepLIFT with Shapley values to attribute predictions to input features layer by layer.
 
 
+\item[$\Delta_{\mathrm{pat}}$ (per-slide pattern ablation)] $\Delta_{\mathrm{pat}}(s) = P_{\mathrm{comb}}(s) - P_{\mathrm{emb}}(s)$: the change in the predicted mutation probability of slide $s$ when the 6-d fuzzy pattern channel is concatenated to the CTransPath embedding in PI-ABMIL (no Choquet branch). Positive values mean the pattern channel raises the mutation probability (e.g., KRAS $+7.6$\,pp on TCGA-55-7815); large negative values mean it is ignored or counter-productive (e.g., KEAP1 $-44.7$\,pp). Level~5 of the six-level interpretability framework.
+
+
 \item[Differentiation] The degree to which tumour cells resemble their tissue of origin. Well-differentiated tumours (low grade) resemble normal tissue; poorly differentiated tumours (high grade) do not.
 
 
@@ -109,6 +112,9 @@ This glossary provides definitions of the medical and technical terms used throu
 
 
 \item[FC-MIL (Fuzzy Choquet MIL)] Artefact~3 of this book. A hybrid dual-pathway MIL architecture that augments standard ABMIL with a parallel Choquet integral branch operating on tile-level fuzzy pattern memberships under a learned 2-additive fuzzy measure (21 parameters). Provides intrinsic interpretability through Shapley values and interaction indices.
+
+\item[FuzzyArcLoss V1] The first fuzzy angular-margin variant, published before this book. Its membership $\mu_i^{\text{V1}}$ is linear in the cosine similarity above a confidence threshold $\tau$ and saturates at the full margin below it, so the \emph{least} confident samples receive the \emph{strictest} margin. V2 inverts this behaviour for histological boundary tiles; V1 was screened in the 18-loss single-run comparison and not carried into the K-fold benchmark.
+
 
 \item[FuzzyArcLoss V2] Artefact~1 of this book. A novel angular margin loss function that introduces per-sample fuzzy membership modulation, adaptively reducing the margin penalty for ambiguous samples near class boundaries. Achieves 92.31\% macro-F1 on six LUAD histological patterns.
 
@@ -159,13 +165,16 @@ This glossary provides definitions of the medical and technical terms used throu
 
 
 
-\item[IRI] Internationalised Resource Identifier. A globally unique identifier for entities in knowledge graphs and ontologies (e.g., \texttt{NCIT:C3101} for NSCLC).
+\item[IRI] Internationalised Resource Identifier. A globally unique identifier for entities in knowledge graphs and ontologies (e.g., \texttt{MONDO:0005233} for NSCLC, \texttt{NCIT:C2852} for adenocarcinoma).
 
 
 \item[KEAP1] Kelch-like ECH-Associated Protein 1. Mutations in \emph{KEAP1} activate the NRF2 antioxidant pathway and are associated with resistance to chemotherapy and immunotherapy in LUAD.
 
 
 \item[Keycloak] An open-source identity and access management server providing single sign-on, role-based access control, and OAuth\,2.0 / OpenID Connect authentication. Used in LCHAI~v2.0 to manage \texttt{clinician}, \texttt{admin}, and \texttt{auditor} roles.
+
+
+\item[KG] Knowledge graph; see \emph{Knowledge graph}.
 
 
 \item[Knowledge graph] A structured representation of entities and their relationships as a directed graph, where nodes represent concepts (genes, diseases, treatments) and edges represent typed relations (e.g., \texttt{treatedWith}, \texttt{associatedWithMutation}). LCHAI~v2.0 constructs a case-specific knowledge graph using NCIt, MONDO, and SO ontologies.
@@ -189,6 +198,9 @@ This glossary provides definitions of the medical and technical terms used throu
 \item[Lepidic pattern] The histological growth pattern of LUAD in which tumour cells grow along pre-existing alveolar septa without stromal, vascular or pleural invasion. Associated with favourable prognosis and EGFR mutations.
 
 
+\item[LLM] Large language model. In LCHAI~v2.0 the LLM only renders narrative explanations from a structured context (knowledge-graph subgraph, numeric XAI outputs and deterministic fuzzy linguistic labels); it never generates intensity terms, probabilities or citations on its own.
+
+
 \item[LUAD] Lung Adenocarcinoma. The most common histological subtype of NSCLC, accounting for approximately 40\% of all lung cancers. The primary cancer type studied in this book.
 
 
@@ -196,6 +208,9 @@ This glossary provides definitions of the medical and technical terms used throu
 
 
 \item[MAT file] MATLAB binary data format (\texttt{.mat}). In the Zenodo--ANORAK dataset, each \texttt{.mat} file contains a pixel-level annotation matrix of the same dimensions as the corresponding H\&E tile, where each pixel carries an integer class label (0--6) indicating the growth pattern at that location.
+
+
+\item[Membership band] One of the two confidence intervals of the FuzzyArcLoss~V2 membership function, separated by the threshold $\tau$: the high-confidence band ($|\cos\theta| \geq \tau$, $\mu \in [0.8, 1.0]$, near-full margin) and the low-confidence band ($|\cos\theta| < \tau$, $\mu \in [0.3, 0.3 + 0.4\tau)$, reduced margin for ambiguous boundary tiles).
 
 
 \item[Membership function] A function $\mu_A: X \to [0,1]$ that defines the degree to which each element belongs to a fuzzy set. Common forms include triangular, trapezoidal, and Gaussian.
@@ -266,7 +281,10 @@ This glossary provides definitions of the medical and technical terms used throu
 \item[PCR] Polymerase Chain Reaction. A molecular biology technique that amplifies specific DNA segments, used for targeted mutation detection in individual genes.
 
 
-\item[Piecewise linear function] A function defined by different linear expressions on different intervals. The FuzzyArcLoss~V2 membership function $\mu_i$ is piecewise linear, with separate slopes for high-confidence ($\cos\theta \geq \tau$) and low-confidence ($\cos\theta < \tau$) membership bands.
+\item[Piecewise linear function] A function defined by different linear expressions on different intervals. The FuzzyArcLoss~V2 membership function $\mu_i$ is piecewise linear, with separate slopes for high-confidence ($|\cos\theta| \geq \tau$) and low-confidence ($|\cos\theta| < \tau$) membership bands.
+
+
+\item[PMID] PubMed identifier. The provenance pointer attached to every curated or DeepSearch-discovered edge of the LCHAI knowledge graph, rendered as a clickable PubMed link in the explanation layer.
 
 
 \item[Prognosis] The expected clinical outcome for a patient. Favourable prognosis indicates better survival rates; poor prognosis indicates higher risk of recurrence and lower survival.
@@ -287,6 +305,9 @@ This glossary provides definitions of the medical and technical terms used throu
 \item[RDFLib] A Python library for working with RDF graphs. Available in the LCHAI codebase for OWL ontology parsing; not used in the primary query path, which operates on the curated edge store directly.
 
 
+\item[Regime A / B / C] The three-regime taxonomy of ontology coverage (Finding~2) that explains per-gene mutation-prediction behaviour. \textbf{Regime~A} (encoder saturation; TP53, EGFR): the pretrained encoder already captures the morphological signal, so the pattern prior adds nothing. \textbf{Regime~B} (out-of-ontology signal; STK11, KEAP1, RBM10): the discriminative signal lies outside the 6-pattern simplex, through three sub-mechanisms, label-space mismatch (STK11), no morphological projection (KEAP1) and collapse-to-prior (RBM10). \textbf{Regime~C} (cross-term in label space; KRAS): the signal lives in inter-pattern co-occurrence (lepidic$\times$solid) that only a non-additive aggregator can represent.
+
+
 \item[Resection] Surgical removal of part or all of a tumour or organ; resected tissue specimens are used for histological examination.
 
 
@@ -297,9 +318,6 @@ This glossary provides definitions of the medical and technical terms used throu
 
 
 \item[Silent (synonymous) mutation] A DNA change that does not alter the resulting protein (the codon still encodes the same amino acid). Silent mutations are excluded from the mutation labels in this book because they are unlikely to affect tumour morphology.
-
-
-\item[SO] Sequence Ontology. A structured vocabulary for describing features and attributes of biological sequences, used in the LCHAI knowledge graph to classify variant types.
 
 
 \item[Softmax] A function that converts a vector of real numbers into a probability distribution by exponentiating each element and normalising by the sum. Used to normalise Shapley values and compute class probabilities.
@@ -361,11 +379,14 @@ This glossary provides definitions of the medical and technical terms used throu
 \item[Wild-type] The non-mutated (normal) form of a gene. A tumour described as ``wild-type for EGFR'' does not carry an EGFR mutation.
 
 
-\item[WSI] Whole-Slide Image. A high-resolution digital scan of a complete tissue slide, typically at 20$\times$ or 40$\times$ magnification, stored in formats such as SVS or NDPI. A single WSI may contain 40{,}000--100{,}000 tiles at 224$\times$224 pixels.
+\item[WSI] Whole-Slide Image. A high-resolution digital scan of a complete tissue slide, typically at 20$\times$ or 40$\times$ magnification, stored in formats such as SVS or NDPI. A single WSI in the inventory of this book contains 5{,}000--80{,}000 tissue tiles at 224$\times$224 pixels (median about 25{,}000).
 
 
 
 \item[WXS] Whole-Exome Sequencing. A genomic technique that sequences all protein-coding regions of the genome ($\sim$2\% of total DNA), capturing the regions most likely to harbour functional mutations. The TCGA-LUAD mutation data used in this book was generated from WXS.
+
+
+\item[XAI] Explainable artificial intelligence. In this book, the six-level interpretability framework (attention, pattern overlay, SHAP, Choquet Shapley values, per-slide ablation, fuzzy linguistic labels) whose numeric outputs feed the LLM explanation layer.
 
 
 \item[XGBoost] eXtreme Gradient Boosting. A gradient-boosted decision tree algorithm used as a baseline mutation prediction method in this book (condition~B1).

@@ -218,7 +218,7 @@ absent from prior H\&E-based mutation prediction methods.
 % ============================================================================
 
 The limitations documented in Section~\ref{sec:disc:limitations}
-of this chapter and in the cross-referenced
+of Chapter~\ref{book:discussion} and in the cross-referenced
 Section~\ref{sec:impl:repro:limitations} of
 Appendix~\ref{app:reproducibility} and
 Section~\ref{sec:eval:limitations} of
@@ -301,6 +301,19 @@ AUPRC-vs-AUROC gap in the low-prevalence setting
 The four levers documented under ``Strategy for high-probability
 Inconclusive genes'' below are the complementary mechanisms for
 that residual gap.
+
+\textbf{Inner-validation model selection.}
+\emph{Addresses the epoch-selection-on-the-test-fold caveat
+(Section~\ref{sec:eval:lim:design}).}
+The executed MIL benchmark selects the best epoch on the
+cross-validation test fold, which inflates absolute AUROC by an
+unquantified margin.
+Re-running the five-fold benchmark with a patient-stratified inner
+validation split for early stopping, accepting the reduced number of
+positives per split for the low-prevalence genes, is the first step of
+any follow-up work, since it converts the reported values into
+unbiased estimates that can be compared directly with studies that
+select on an inner split.
 
 \textbf{Deterministic training and seed-level repetition.}
 \emph{Addresses the residual GPU non-determinism limitation
@@ -510,7 +523,7 @@ Regime~C (``cross-term in label space'') of Finding~2
 Adding (i) and (iii) is the most consequential change for STK11:
 they together expose the immune-microenvironment axis where the
 ``immune-cold'' phenotype~\cite{skoulidis2018stk11pd1} lives,
-lifting STK11 out of the ``no morphological projection''
+lifting STK11 out of the ``label-space mismatch''
 sub-mechanism of Regime~B (RQ2(ii)) that bounded its performance in this book.
 Channel~(v) is the analogous lever for KRAS: a dedicated mucinous
 basis vector removes the need for FC-MIL to recover IMA as a
@@ -790,11 +803,16 @@ The support is \emph{partial} in two specific senses:
     RBM10 the discriminative signal lies outside the
     6-pattern simplex altogether (Regime~B).
     \item \textbf{Aggregator-conditional.}
-    Even on KRAS (Regime~C), the lift requires FC-MIL's Choquet
-    integral.
-    Linear concatenation (PI-ABMIL) cannot represent the
-    inter-pattern AND-conjunction and collapses; pattern-only
+    Even on KRAS (Regime~C), the cohort-level lift requires FC-MIL's
+    Choquet integral: linear concatenation (PI-ABMIL) does not exceed
+    B2 at the cohort mean ($0.590$ vs.\ $0.607$) because it cannot
+    represent the inter-pattern AND-conjunction, and pattern-only
     streams (B3) underperform without the embedding pathway.
+    The per-slide PI-ABMIL ablation on TCGA-55-7815
+    ($\Delta_{\mathrm{pat}} = +7.6$\,pp) is nonetheless consistent with
+    the FC-MIL interaction index $I_{\mathrm{lep,sol}} = +0.032$: two
+    independent readouts, from two different aggregators, converge on
+    the same lepidic--solid co-occurrence signal.
 \end{itemize}
 
 The companion \emph{three-mechanism ontology-coverage taxonomy}

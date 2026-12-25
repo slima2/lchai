@@ -822,11 +822,14 @@ FC-MIL is a hybrid dual-pathway model ($\sim$266{,}000
 parameters) whose Choquet branch adds a 21-parameter interpretable fuzzy
 measure operating on 6 pattern features alongside the shared ABMIL
 embedding pathway.
-For KRAS and RBM10, FC-MIL achieves performance comparable to the
-embedding-only ABMIL (B2), demonstrating that the Choquet branch's
-intrinsic interpretability (Shapley values and interaction
-indices) can be obtained without sacrificing discriminative accuracy
-for genes with structured morphological correlates.
+For KRAS (Regime~C) and RBM10 (Regime~B, collapse-to-prior, where the
+Choquet branch degenerates to a near-uniform measure and the embedding
+pathway carries the prediction), FC-MIL matches or slightly exceeds the
+embedding-only ABMIL (B2; $0.609$ vs.\ $0.607$ and $0.661$ vs.\ $0.642$),
+demonstrating that the Choquet branch's intrinsic interpretability
+(Shapley values and interaction indices) can be added without sacrificing
+discriminative accuracy, whether the gene has structured inter-pattern
+correlates (KRAS) or none (RBM10).
 However, the pattern-informed approach does not close the gap to large-scale
 proprietary studies (DeepGEM: 0.82--0.96), confirming that domain knowledge
 complements but does not replace data scale.
@@ -938,9 +941,11 @@ rate of LLM extraction has not been formally measured.
 Formal KG evaluation is listed as a future work priority
 (Section~\ref{sec:disc:future:medium}).
  
-\textbf{Success criterion:} Partially met.
-Validated relations produced with provenance pointers (met);
-formal KG evaluation not yet conducted ($\times$).
+\textbf{Success criterion:} Met, as defined in
+Chapter~\ref{book:introduction}: $\geq$1 candidate relation with PMID
+provenance and NCIt/MONDO type-constraint validation (met, 50 relations).
+Formal expert or gold-standard KG evaluation was deferred to future work
+by the criterion itself and remains open (Section~\ref{sec:disc:future:medium}).
  
 
 
@@ -988,7 +993,7 @@ for RBM10 the same panel reports a cleanest-null profile
 ($\Delta_{\mathrm{pat}} = +0.3$\,pp with all three ablation variants
 collapsing near the prior; Figure~\ref{fig:rbm10_cleanest_null}).
 The case-study and Choquet analyses jointly diagnose three distinct
-sub-mechanisms within regime~B, label-space mismatch (STK11),
+sub-mechanisms within Regime~B, label-space mismatch (STK11),
 no morphological projection / biochemical (KEAP1), and
 collapse-to-prior at low prevalence
 (RBM10, $n = 35$ mutated slides of 505),

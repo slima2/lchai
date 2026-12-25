@@ -122,7 +122,7 @@ SHAP values provide a complete, additive attribution that satisfies the properti
 
 In this book, SHAP is used as a \emph{post-hoc} explanation method
 applied externally to trained models, it is \textbf{not} part of any
-artifact's architecture.
+artefact's architecture.
 Two SHAP variants are employed:
 \begin{itemize}
     \item \textbf{TreeSHAP}~\cite{lundberg2020treeshap}: applied to the
@@ -166,7 +166,7 @@ different purposes.
 SHAP/DeepSHAP is a \emph{post-hoc} method applied externally to any
 trained model to explain individual predictions.
 The Choquet Shapley values are \emph{intrinsic} parameters of the
-learned fuzzy measure in Artifact~3: they are not computed after
+learned fuzzy measure in Artefact~3: they are not computed after
 training but are the model's own learned weights, directly revealing
 which histological patterns the Fuzzy Choquet MIL considers important
 for each gene.
@@ -183,7 +183,7 @@ interpretability mechanisms in this book.}
 & \textbf{SHAP / DeepSHAP} & \textbf{Choquet Shapley values} \\
 \hline
 \textbf{Type} & Post-hoc explanation & Intrinsic model parameters \\
-\textbf{Source} & Lundberg \& Lee (2017) & Learned fuzzy measure (Artifact~3) \\
+\textbf{Source} & Lundberg \& Lee (2017) & Learned fuzzy measure (Artefact~3) \\
 \textbf{Applied to} & XGBoost (TreeSHAP), ABMIL (DeepSHAP) & Fuzzy Choquet MIL only \\
 \textbf{What it explains} & Which input dimensions (of 518) drove this specific prediction & Which growth patterns the model globally associates with each mutation \\
 \textbf{Granularity} & Per-prediction, 518 values & Per-gene model, 6 singleton $+$ 15 interaction values \\
@@ -520,10 +520,13 @@ ablation delta for six genes]{%
     in percentage points); the $y$-axis shows SHAP pattern attribution
     (\%).
     KRAS occupies the top-right quadrant (patterns attend and help);
-    KEAP1 occupies the top-left (patterns attend but hurt, the most
-    clinically dangerous miscalibration);
+    KEAP1 and TP53 occupy the top-left (patterns attend but hurt, the
+    most clinically dangerous miscalibration);
     STK11 falls in the bottom-left (patterns ignored and still degrade
     prediction).
+    Values are those of Table~\ref{tab:enrichment_summary}; the same
+    plane appears with transposed axes in
+    Figure~\ref{fig:keap1_attention_vs_utility}.
     This dissociation motivates the gene-dependent method selection
     strategy (Finding~2).}
 \label{fig:shap_ablation_quadrant}
@@ -868,13 +871,13 @@ slide, complementary visualisations presented
 in Figures~\ref{fig:attn_tp53_tp}--\ref{fig:attn_rbm10_tp}:
 
 \begin{itemize}
-    \item \textbf{Pattern overlay} (left panel in each figure): maps
+    \item \textbf{Pattern overlay} (top-left panel in each figure): maps
     every extracted tile to one of the six ANORAK-annotated growth patterns using a
     categorical colour code consistent with LCHAI~v2.0 (green~= micropapillary,
     red~= acinar, dark red~= solid, cyan~= cribriform, yellow~= papillary,
     blue~= lepidic), providing a spatial view of tumour heterogeneity.\footnote{Pattern names and colours follow the Zenodo--ANORAK scheme (Section~\ref{sec:uc:zenodo}). A preliminary expert review of TCGA slides by a board-certified pathologist from SOLCA Guayaquil is reported in Section~\ref{sec:eval:pattern:confusion}; a formal multi-rater concordance study remains as future work (Section~\ref{sec:eval:lim:data}).}
 
-    \item \textbf{ABMIL attention map} (right panel): shows the
+    \item \textbf{ABMIL attention map} (top-right panel): shows the
     continuous attention weights assigned by the gene-specific ABMIL
     model, with cyan semi-transparent regions and white contours
     delineating the tiles that contribute most to the mutation
@@ -964,7 +967,7 @@ The pattern overlay reveals a slide dominated by micropapillary-classified morph
 (91.5\%), with minor acinar (6.27\%), cribriform (1.6\%), and solid
 (0.56\%) components.
 The ablation analysis shows that the embedding-only model outperforms
-the combined model for TP53 (emb~$= 0.951$ vs.\ combined~$= 0.778$),
+the combined model for TP53 (emb~$= 0.951$ vs.\ combined~$= 0.790$),
 confirming that the CTransPath embeddings carry the dominant TP53
 signal.
 TP53 mutations are associated with solid and micropapillary
@@ -1247,7 +1250,7 @@ rescue is available: the question \emph{``would another model
 have predicted this slide correctly?''} resolves negatively
 for every candidate, and the slide-level outcome coincides
 with what the gene-level model selection rule would have
-produced under any of the four available models.
+produced under any of the three ablation models or FC-MIL.
 This is the conservative behaviour the rule is designed to
 deliver when the morphological signal is genuinely absent
 rather than merely mismatched.
@@ -1280,8 +1283,8 @@ testing; with it, the prediction is correctly read as
 confidence negative.
 
 \textbf{Keeping the pattern--mutation associations current.}
-The reasoning above relies on the canonical association
-EGFR~$\leftrightarrow$~lepidic/papillary
+The reasoning above relies on the canonical EGFR--lepidic/papillary
+association
 (Yoshizawa~et~al.~\cite{yoshizawa2013egfrmorph}), but the
 literature on uncommon EGFR variants (exon~20 insertions, G719X,
 S768I, L861Q) keeps evolving~\cite{brindel2020uncommonegfr}.
@@ -1465,8 +1468,9 @@ concatenation model, not of the Choquet aggregation, which enters
 only through the FC-MIL prediction $P = 0.965$.
 \textbf{KRAS is the only gene among the six where adding pattern
 information measurably improves the prediction}, in line with its
-classification under regime~C (\emph{constructive}) of Finding~6
-(Section~\ref{sec:eval:mutation:finding6}), the only gene in
+classification under Regime~C (cross-term in label space; Finding~2),
+whose Choquet branch is \emph{constructive} (Finding~6,
+Section~\ref{sec:eval:mutation:finding6}), the only gene in
 the cohort where the Choquet branch operates as an active
 discriminative module.
 
@@ -1489,9 +1493,10 @@ $0.89\%$, solid $0.41\%$).
 The SHAP decomposition shows $90\%$ embedding / $10\%$ pattern
 contribution (fuzzy classification: \emph{Embedding-Dominated}).
 
-At the population level, STK11 sits in regime~B
-(\emph{engaged-but-unproductive}) of Finding~6
-(Section~\ref{sec:eval:mutation:finding6}): the Choquet branch
+At the population level, STK11 sits in Regime~B (out-of-ontology
+signal; Finding~2), whose Choquet branch is
+\emph{engaged-but-unproductive} (Finding~6,
+Section~\ref{sec:eval:mutation:finding6}): the Choquet branch
 trains over a feature space that carries no STK11-discriminative
 signal because the actual signal lives in the tumour
 microenvironment (outside the ANORAK simplex) which is the
@@ -1753,8 +1758,9 @@ indicating that the explicit pattern probabilities carry the
 heterogeneous slide, the only representative case where patterns
 outweigh embeddings.
 At the population level this dispersion is the \emph{spread}
-sub-case of regime~B (engaged-but-unproductive) of Finding~6
-(Section~\ref{sec:eval:mutation:finding6};
+reading (Finding~6, Section~\ref{sec:eval:mutation:finding6}) of
+KEAP1's no-morphological-projection sub-mechanism of Regime~B
+(engaged-but-unproductive Choquet branch;
 Figure~\ref{fig:choquet_regimes}, centre): when FC-MIL is
 trained on KEAP1, its learned Choquet Shapley values are nearly
 uniform across all six patterns ($\phi_k \approx 1/6$) and its
@@ -1785,8 +1791,8 @@ graded pattern memberships do not assume a pair structure that
 does not exist; it leads B2 by $+0.013$ AUROC, the largest
 pattern-channel improvement among the six genes
 (Table~\ref{tab:p_vs_b2}), and KEAP1 also exhibits the
-strongest fuzzy-vs.-crisp advantage of the cohort ($+0.016$;
-Table~\ref{tab:fuzzy_vs_crisp}, Finding~4).
+second-largest fuzzy-vs.-crisp advantage of the cohort ($+0.016$,
+after RBM10's $+0.017$; Table~\ref{tab:fuzzy_vs_crisp}, Finding~3).
 But on this morphologically heterogeneous slide the same
 diffusion still drives the pattern channel into interference,
 producing the $-44.7$\,pp ablation gap of
@@ -1845,7 +1851,7 @@ Three factors explain why:
 \begin{enumerate}
     \item \textbf{No robust tissue pattern correlate exists in
     the literature.}
-    Unlike EGFR (Section~\ref{sec:eval:interp:attention}, where
+    Unlike EGFR (Section~\ref{sec:eval:tcga:egfr}, where
     lepidic and papillary patterns are \emph{known to associate}
     with the mutation and are simply absent on the
     EGFR false-negative slide), KEAP1 lacks a discriminative
@@ -1862,9 +1868,9 @@ Three factors explain why:
     There is therefore no specific visual cue the pattern channel
     could attach to on this, or any other, KEAP1 slide; this
     case is the slide-level signature of the population-level
-    \emph{spread} sub-case of regime~B
-    (engaged-but-unproductive) of Finding~6
-    (Section~\ref{sec:eval:mutation:finding6}), which provides
+    \emph{spread} reading of Regime~B's no-morphological-projection
+    sub-mechanism (engaged-but-unproductive Choquet branch, Finding~6,
+    Section~\ref{sec:eval:mutation:finding6}), which provides
     \emph{model-internal} evidence consistent with the absence of
     a robust morphological correlate in the external literature.
 
@@ -1879,8 +1885,8 @@ Three factors explain why:
     slide a true positive) while the Combined model drops to
     $24.7\%$, a $-44.7$\,pp penalty that crosses the threshold
     and produces the false negative.
-    The mechanism is precisely the regime~B \emph{spread}
-    sub-case's pair-bias mismatch: with a heterogeneous tile mix
+    The mechanism is precisely the pair-bias mismatch of the
+    \emph{spread} reading of Regime~B: with a heterogeneous tile mix
     and no documented KEAP1 pattern indicator, the Choquet
     branch finds no superadditive pair to lock onto and
     contributes noise that drowns the embedding pathway's signal.
@@ -1954,8 +1960,10 @@ actual usefulness.
     KEAP1 is the extreme outlier: the highest pattern attention
     in the cohort coincides with the largest negative
     $\Delta_{\mathrm{pat}}$, the slide-level signature of the
-    regime~B \emph{spread} sub-case's pair-bias mismatch
+    pair-bias mismatch of the \emph{spread} reading of Regime~B
     (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
+    Axes are transposed relative to
+    Figure~\ref{fig:shap_ablation_quadrant}.
     KRAS is the only point in the upper half: a moderate-attention
     case where patterns measurably help.}
     \label{fig:keap1_attention_vs_utility}
@@ -2021,14 +2029,13 @@ $0.1664$--$0.1671 \approx 1/6$; fuzzy profile: \emph{Uniform}):
 no single pattern carries discriminative signal for RBM10 on this
 slide.
 
-At the population level RBM10 sits in regime~B
-(\emph{engaged-but-unproductive}) of Finding~6
-(Section~\ref{sec:eval:mutation:finding6}), specifically as the
-\emph{collapse-to-prior} sub-mechanism of the ontology-coverage
-taxonomy (RQ2(ii); Figure~\ref{fig:signal_tree}).
+At the population level RBM10 sits in Regime~B (out-of-ontology
+signal; Finding~2), specifically as the \emph{collapse-to-prior}
+sub-mechanism of the ontology-coverage taxonomy (RQ2(ii);
+Figure~\ref{fig:signal_tree}), with an engaged-but-unproductive
+Choquet branch (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
 FC-MIL does beat B2 by $+0.019$ AUROC
-($0.661$ vs $0.642$; Tables~\ref{tab:mutation_luad}
-and~\ref{tab:p_vs_b2}), the largest FC-MIL gain in the cohort,
+($0.661$ vs $0.642$; Table~\ref{tab:mutation_luad}), the largest FC-MIL gain in the cohort,
 but the Choquet branch is itself empty: on the seed-42 trained
 model the singleton spread is $0.0007$ with all $|I_{kl}| < 0.01$
 (Section~\ref{sec:eval:interp:choquet}).
@@ -2098,7 +2105,7 @@ the H\&E-stained slide, i.e.\ the morphology that the cell
 \emph{produces}; an upstream splicing-level edit that does not
 visibly reorganise that morphology leaves no trace in the model's
 input distribution, the population-level expression of the
-\emph{collapse-to-prior} regime that classifies RBM10 within the
+\emph{collapse-to-prior} sub-mechanism (Regime~B) that classifies RBM10 within the
 ontology-coverage taxonomy of
 RQ2(ii)~(Figure~\ref{fig:signal_tree}).
 Unlike TP53 or KRAS, then, no robust standalone tissue pattern
@@ -2163,7 +2170,7 @@ and the three factors below decompose why.
     discriminative composition
     (Figure~\ref{fig:rbm10_cleanest_null}, panel b, contrasts
     this collapse with the productive KEAP1 case).
-    This is the slide-level realisation of regime~B's
+    This is the slide-level realisation of Regime~B's
     \emph{engaged-but-unproductive} reading of RBM10
     (Finding~6, Section~\ref{sec:eval:mutation:finding6}):
     the Choquet branch trains over a feature space that carries
@@ -2188,7 +2195,7 @@ and the three factors below decompose why.
     AUPRC drops to approximately $0.18$
     (Figure~\ref{fig:auprc_by_gene};
     Section~\ref{sec:disc:lim:method},
-    Chapter~\ref{ch:discussion}).
+    Chapter~\ref{book:discussion}).
     Combined, these two facts mean that an RBM10-mutant slide
     with no specific visual anchor is statistically expected
     to fall deep into the false-negative tail of the mutant
@@ -2217,7 +2224,7 @@ and the three factors below decompose why.
     origin ($\sim 21\%$ pattern attention,
     $\Delta_{\text{pat}} \approx 0$), the slide-level
     signature of an absent pattern channel, distinct from the
-    productive--destructive KEAP1 regime in the lower-right
+    productive--destructive KEAP1 behaviour in the lower-right
     (cf.\ Figure~\ref{fig:keap1_attention_vs_utility}).
     \textbf{(d)} Cohort verdict: $6.9\%$ prevalence, mean
     5-fold AUROC~$= 0.661 < 0.70$, AUPRC~$\approx 0.18$;
@@ -2311,9 +2318,9 @@ Methods: B2~= embeddings-only ABMIL, FC~= FC-MIL (ours),
 PI~= PI-ABMIL (ours).
 Co-mut.\ = other target genes also mutated in the same slide
 (from MAF).
-TCGA-86-8280 lists \texttt{Missense} as a placeholder for the
-specific MAF \texttt{Variant\_Classification} of the EGFR call
-on this slide; the discussion is variant-class agnostic.}
+The variant class of each call is taken from the MAF
+\texttt{Variant\_Classification} field; the discussion is
+variant-class agnostic.}
 \label{tab:enrichment_summary}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l l l c c l c c c c l@{}}
@@ -2352,7 +2359,7 @@ mutation prediction poses rather than by which model wins on it:
     representative slide is a TP because high-grade architecture
     combined with sub-cellular nuclear pleomorphism is already
     encoded by CTransPath
-    (Figure~\ref{fig:tp53_two_scales}); EGFR is a regime~A
+    (Figure~\ref{fig:tp53_two_scales}); EGFR is a Regime~A
     Conclusive at cohort level (AUROC $0.701$) but its
     representative slide falls in the false-negative tail of
     the score distribution, a slide-level outcome, not a
@@ -2431,7 +2438,7 @@ causal value: it explains \emph{why} predictions succeed or
 fail without consistently improving them.
 
 \paragraph{When the framework's clinical value is highest.}
-The four false-negative cases split into two regimes that the
+The four false-negative cases split into two situations that the
 framework treats differently.
 \emph{EGFR is cohort-level Conclusive}
 (AUROC~$= 0.701 \geq 0.70$): the population model is reliable
@@ -2454,7 +2461,7 @@ from histology alone, and the slide-level evidence
 \ref{fig:rbm10_cleanest_null}) makes the cohort failure mode
 concrete on a real case rather than overruling the cohort
 verdict.
-Both regimes converge on the same downstream action:
+Both situations converge on the same downstream action:
 molecular testing, through different argument structures,
 which is the design working as intended.
 
@@ -2516,8 +2523,9 @@ A perfectly uniform fuzzy measure would assign $\phi_k = 1/6
 \approx 0.1667$ to each pattern; we summarise deviation from this
 baseline with the \emph{spread}, defined as the standard deviation
 of the six $\phi_k$ across patterns and used as the input to the
-\textsc{Uniform / Near-Uniform / Concentrated} fuzzy linguistic
-classifier of Section~\ref{sec:meth:interp:fuzzy_labels}.
+Shapley Profile fuzzy linguistic scale (\textsc{Uniform} to
+\textsc{Polarised}; Table~\ref{tab:fuzzy_scales},
+Section~\ref{sec:meth:interp:fuzzy_labels}).
 
 \begin{table}[ht!]
 \centering
@@ -2556,7 +2564,7 @@ deviation of $\pm 0.3\%$ from uniform.
 does not rely on identifying one ``KRAS pattern'' but aggregates
 across all six.
 This is biologically expected, because the primary KRAS
-morphological correlate is Mucinous invasive adenocarcinoma
+morphological correlate is invasive mucinous adenocarcinoma
 (IMA)~\cite{shim2015krasmucinous}, which is \emph{not} among the
 six ANORAK classes; without an IMA class, the model cannot learn
 a strong singleton association.
@@ -2796,7 +2804,8 @@ implementation in Section~\ref{sec:impl:lchai:ui:viewer}) was
 implemented and demonstrated within LCHAI~v2.0: a pathologist draws
 a lasso around misclassified tiles, assigns the correct pattern from
 the 6-class ANORAK ontology, and triggers delta retraining of the
-classification head ($\sim$30~s on a single H100).
+classification head ($\sim$30~s on a single CPU core;
+Section~\ref{sec:impl:lchai:ui:viewer}).
 The interface was available during the preliminary expert review of
 Section~\ref{sec:eval:pattern:confusion} but was used qualitatively
 rather than to drive a quantitative evaluation: a formal pre/post
@@ -2829,7 +2838,9 @@ The six representative slides processed through LCHAI~v2.0
 with the benchmark evaluation:
 TP53 (TCGA-99-8025: P(mut)~$= 0.951$, Conclusive) and
 KRAS (TCGA-55-7815: P(mut)~$= 0.965$, Inconclusive) received high
-confidence predictions, while
+confidence predictions; EGFR (TCGA-86-8280: P(mut)~$= 0.076$,
+Conclusive) was a false negative whose slide-level explanation
+surfaces the input-distribution mismatch; and
 STK11 (TCGA-49-AAR0: P(mut)~$= 0.046$),
 KEAP1 (TCGA-49-AAR9: P(mut)~$= 0.247$), and
 RBM10 (TCGA-78-7148: P(mut)~$= 0.017$) were correctly labelled
