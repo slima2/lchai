@@ -878,7 +878,7 @@ the following steps:
     mutation matrix for the six target genes.
     \item \textbf{Match slides} to the cohort using the TCGA
     barcode, yielding the 687-slide label inventory
-    (Section~\ref{sec:uc:tcga:luad_only}); the benchmark itself is
+    (Section~\ref{sec:uc:tcga:genes}); the benchmark itself is
     run on the 505-slide LUAD subset defined in
     Section~\ref{sec:impl:mutation:benchmark}.
     \item \textbf{Build a slide-level data structure}
@@ -912,9 +912,8 @@ All five deep conditions (B2, B3, PI-ABMIL, A and FC-MIL) share one
 training loop and one configuration, so that any measured difference
 between conditions is attributable to the representation and not to
 the optimiser.
-The configuration below is the one in the archived benchmark script
-(\texttt{pattern\_informed\_mil\_benchmark.py}) and in its worker
-logs:
+The configuration below is the one recorded in the archived benchmark
+code and its run logs:
 
 \begin{itemize}
     \item \textbf{Optimiser:} AdamW~\cite{loshchilov2019adamw} with
@@ -1011,7 +1010,7 @@ The benchmark runner orchestrates the complete evaluation:
         The benchmark is run with an explicit slide list of the 505
         LUAD slides, one per patient, whose patient is present in the
         TCGA-LUAD mutation file (Section~\ref{sec:uc:tcga:genes}).
-        Of the 687-slide inventory of Section~\ref{sec:uc:tcga:luad_only},
+        Of the 687-slide inventory of Section~\ref{sec:uc:tcga:genes},
         the 182 slides left out are the 150 LUSC slides, the 19 extra
         slides of multi-slide patients, and 13 slides whose patient is
         absent from the MAF; for the last group ``no mutation
@@ -1049,7 +1048,7 @@ The benchmark runner orchestrates the complete evaluation:
     for each (gene, condition) pair.
     \item \textbf{Statistical tests:} Fold-paired $t$-tests and
     Cohen's $d_z$ between conditions, computed afterwards from the
-    per-fold JSON files (\texttt{fold\_statistics.py}); with five
+    archived per-fold results; with five
     folds the significance boundary is $|d_z| = 1.24$, and no
     multiple-comparison correction is applied
     (Section~\ref{sec:eval:mutation:luad}).
@@ -1215,8 +1214,7 @@ more, redrawn at every forward pass):
         \big[g(\bar{\mathbf{s}}_i) - g(\bar{\mathbf{s}}_{i+1})\big],
         \qquad g(\bar{\mathbf{s}}_{N+1}) := 0,
     \end{equation}
-    which the archived check script
-    (\texttt{evaluation/check\_fuzzy\_measure.py}) verifies to equal
+    which an archived numerical check verifies to equal
     the Choquet integral
     $\sum_i (p_{(i),k} - p_{(i+1),k})\, g(\bar{\mathbf{s}}_i)$ up to
     boundary terms (identity to $1.5 \times 10^{-7}$) that are

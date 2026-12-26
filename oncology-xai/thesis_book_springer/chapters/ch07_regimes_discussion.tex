@@ -1079,7 +1079,9 @@ variability reported in the ANORAK paper itself~\cite{anorak2024}
 and with the broader literature on growth-pattern
 reproducibility~\cite{thunnissen2012reproducibility}.
 However, ANORAK was annotated on TRACERx (UK) and the inference
-cohort here is TCGA-LUAD (US), so a domain shift between training
+cohort here is TCGA-LUAD (US), which also mixes FFPE diagnostic
+slides with frozen-section tissue slides
+(Section~\ref{sec:uc:tcga}), so a domain shift between training
 and inference is expected.
 The aggregate AUROC results for mutation prediction are unchanged
 by this shift because they depend on the 512-dimensional

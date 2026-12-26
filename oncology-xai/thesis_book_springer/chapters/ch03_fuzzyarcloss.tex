@@ -1137,8 +1137,7 @@ Ten of those fixes are methodologically significant in that they
 constrain the design of \emph{any} fuzzy or angular-margin training
 pipeline on small histopathological datasets; the remaining ten are
 correctness-only code fixes documented in the public
-repository.\footnote{\url{https://github.com/slima2/lchai}, directory
-\path{Thesis/training/artefact1_pattern_classifier/}.}
+repository.\footnote{\url{https://github.com/slima2/lchai}.}
 Table~\ref{tab:pipeline_fixes} lists the ten methodologically
 significant fixes, ordered roughly by impact.
 
@@ -1280,7 +1279,7 @@ Table~\ref{tab:loss_variants} lists the complete set.
 \begin{table}[ht!]
 \centering
 \small
-\caption{All 18 loss function variants implemented for the pattern classification ablation, with the hyperparameters passed to the executed ablation script (\texttt{ablation\_loss\_functions.py}). ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$, class-balanced $\alpha$) training objective; ``CE'' plain cross-entropy.}
+\caption{All 18 loss function variants implemented for the pattern classification ablation, with the hyperparameters used in the executed ablation run. ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$, class-balanced $\alpha$) training objective; ``CE'' plain cross-entropy.}
 \label{tab:loss_variants}
 \begin{tabular}{r l l}
 \hline
@@ -1558,8 +1557,7 @@ to select five representative methods for the definitive K-fold evaluation
 \centering
 \small
 \caption{All 18 loss functions ranked by macro-F1 on a single 80/20
-split (128 test tiles), as recorded in the archived ablation log
-(\texttt{output\_ablation\_loss\_functions.txt}).
+split (128 test tiles), as recorded in the archived ablation log.
 ``Epoch'' is the epoch at which the best validation checkpoint was
 reached.
 Methods marked with $\bigstar$ were carried into the 15-run K-fold

@@ -529,8 +529,7 @@ microservice, which:
     making the loop interactive and avoiding any GPU dependency at
     point-of-care deployment.
     \item Saves the updated model as a new immutable version in
-    object storage (MinIO/S3) using a timestamped naming convention
-    such as \texttt{model\_v2.0.1\_20260411.pth}.
+    object storage (MinIO/S3) under a version number and timestamp.
     The original checkpoint is never overwritten, enabling rollback
     and full version audit.
     \item Re-runs the full inference pipeline with the corrected
