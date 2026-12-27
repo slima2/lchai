@@ -272,35 +272,35 @@ All variants share the same CTransPath backbone, projection head, training proto
 \centering
 \small
 \caption{All 18 loss function variants evaluated in the pattern classification benchmark (Section~\ref{sec:eval:pattern}).
-Hyperparameters are those of the executed ablation script; ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$) training objective, ``CE'' plain cross-entropy.
+Hyperparameters are those of the executed ablation run; ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$, class-balanced $\alpha$) training objective, ``CE'' plain cross-entropy.
 Variants marked $\bigstar$ were selected for the K-fold evaluation after single-run screening.}
 \label{tab:loss_variants_bg}
-\begin{tabular}{r l l l}
+\begin{tabularx}{\textwidth}{@{}r l l >{\raggedright\arraybackslash}X@{}}
 \hline
 \textbf{\#} & \textbf{Loss function} & \textbf{Family} & \textbf{Key parameters} \\
 \hline
 1 & Softmax Cross-Entropy $\bigstar$ & Standard & $s = 30$ \\
 \hline
-2 & ArcFace $\bigstar$ & Fixed margin & $s = 30$, $m = 0.5$ \\
-3 & CosFace & Fixed margin & $s = 30$, $m = 0.35$ \\
-4 & SphereFace $\bigstar$ & Fixed margin & $s = 30$, $m = 4$ (integer) \\
-5 & SphereFace2 & Fixed margin & $s = 30$, $m = 1.35$ \\
-6 & VPL & Fixed margin & $s = 30$, $m = 0.35$, $r = 0.1$ \\
-7 & UniFace & Fixed margin & $s = 30$, $m = 0.35$, learnable temp. \\
-8 & AdaptiveFace & Adaptive & $s = 30$, $\lambda = 0.5$, $\gamma = 0.1$ \\
+2 & ArcFace~\cite{deng2019arcface} $\bigstar$ & Fixed margin & $s = 30$, $m = 0.5$ \\
+3 & CosFace~\cite{wang2018cosface} & Fixed margin & $s = 30$, $m = 0.35$ \\
+4 & SphereFace~\cite{liu2017sphereface} $\bigstar$ & Fixed margin & $s = 30$, $m = 4$ (integer) \\
+5 & SphereFace2~\cite{wen2022sphereface2} & Fixed margin & $s = 30$, $m = 1.35$ \\
+6 & VPL~\cite{deng2021vpl} & Fixed margin & $s = 30$, $m = 0.35$, $r = 0.1$ \\
+7 & UniFace~\cite{zhou2023uniface} & Fixed margin & $s = 30$, $m = 0.35$, learnable temp. \\
+8 & AdaptiveFace~\cite{liu2019adaptiveface} & Adaptive & $s = 30$, $\lambda = 0.5$, $\gamma = 0.1$ \\
 \hline
-9 & FuzzyArcLoss V1 (CE) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ above $\tau$ (Eq.~\ref{eq:fuzzy_v1}) \\
+9 & FuzzyArcLoss V1 (CE)~\cite{lima2025fuzzy} & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ above $\tau$ (Eq.~\ref{eq:fuzzy_v1}) \\
 10 & FuzzyArcLoss V1 (LS+Focal) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 11 & FuzzyArcLoss V2 (CE) & Fuzzy margin & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
-12 & FuzzyArcLoss V2 (Optuna) $\bigstar$ & Fuzzy margin & $s = 46.1$, $m = 0.518$, $\tau = 0.448$ \\
-13 & FuzzyArcLoss V2 ClassParams & Fuzzy margin & Per-class $\tau_k$, $m_k$, $s_k$ \\
+12 & FuzzyArcLoss V2 (Optuna~\cite{akiba2019optuna}) $\bigstar$ & Fuzzy margin & $s = 46.1$, $m = 0.518$, $\tau = 0.448$, LS+Focal \\
+13 & FuzzyArcLoss V2 ClassParams & Fuzzy margin & Per-class $\tau_k$, $m_k$, $s_k$, LS+Focal \\
 14 & FuzzyArcLoss V3 Entropy & Fuzzy margin & $s = 30$, $m = 0.5$, entropy $\mu$ \\
 15 & FuzzyArcLoss V3 TopGap & Fuzzy margin & $s = 30$, $m = 0.5$, top-gap $\mu$ \\
 16 & FuzzyArcLoss V3 SubCenters (Optuna) $\bigstar$ & Fuzzy margin & $C = 4$, $s = 39.0$, $m = 0.557$, $\tau = 0.454$ \\
 17 & FuzzyArcLoss V2.5 SubCenters & Fuzzy margin & $C = 3$, $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
 18 & FuzzyArcLoss V2.5 ClassParams & Fuzzy margin & $C = 3$, per-class $\tau_k$, $m_k$, $s_k$ \\
 \hline
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 
@@ -1273,40 +1273,7 @@ The core of the FuzzyArcLoss~V2 implementation handles the numerical challenges 
 \subsection{Loss Function Variants Implemented}
 \label{sec:impl:pattern:losses}
 
-In total, 18 loss function variants were implemented for the ablation study.
-Table~\ref{tab:loss_variants} lists the complete set.
-
-\begin{table}[ht!]
-\centering
-\small
-\caption{All 18 loss function variants implemented for the pattern classification ablation, with the hyperparameters used in the executed ablation run. ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$, class-balanced $\alpha$) training objective; ``CE'' plain cross-entropy.}
-\label{tab:loss_variants}
-\begin{tabular}{r l l}
-\hline
-\textbf{\#} & \textbf{Loss function} & \textbf{Key parameters} \\
-\hline
-1 & Softmax Cross-Entropy & $s = 30$ \\
-2 & ArcFace~\cite{deng2019arcface} & $s = 30$, $m = 0.5$ \\
-3 & CosFace~\cite{wang2018cosface} & $s = 30$, $m = 0.35$ \\
-4 & SphereFace~\cite{liu2017sphereface} & $s = 30$, $m = 4$ (integer) \\
-5 & SphereFace2~\cite{wen2022sphereface2} & $s = 30$, $m = 1.35$ \\
-6 & VPL~\cite{deng2021vpl} & $s = 30$, $m = 0.35$, $r = 0.1$ \\
-7 & UniFace~\cite{zhou2023uniface} & $s = 30$, $m = 0.35$, learnable temperature \\
-8 & AdaptiveFace~\cite{liu2019adaptiveface} & $s = 30$, $\lambda = 0.5$, $\gamma = 0.1$ \\
-9 & FuzzyArcLoss V1 (CE)~\cite{lima2025fuzzy} & $s = 30$, $m = 0.5$, $\tau = 0.5$, linear $\mu$ above $\tau$ (Eq.~\ref{eq:fuzzy_v1}) \\
-10 & FuzzyArcLoss V1 (LS+Focal) & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
-11 & FuzzyArcLoss V2 (CE) & $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
-12 & FuzzyArcLoss V2 (Optuna~\cite{akiba2019optuna}) & $s = 46.1$, $m = 0.518$, $\tau = 0.448$, LS+Focal \\
-13 & FuzzyArcLoss V2 ClassParams & Per-class $\tau_k$, $m_k$, $s_k$, LS+Focal \\
-14 & FuzzyArcLoss V3 Entropy & $s = 30$, $m = 0.5$, entropy-based $\mu$ \\
-15 & FuzzyArcLoss V3 TopGap & $s = 30$, $m = 0.5$, top-gap $\mu$ \\
-16 & FuzzyArcLoss V3 SubCenters (Optuna) & $C = 4$, $s = 39.0$, $m = 0.557$, $\tau = 0.454$ \\
-17 & FuzzyArcLoss V2.5 SubCenters & $C = 3$, $s = 30$, $m = 0.5$, $\tau = 0.5$ \\
-18 & FuzzyArcLoss V2.5 ClassParams & $C = 3$, per-class $\tau_k$, $m_k$, $s_k$ \\
-\hline
-\end{tabular}
-\end{table}
-
+In total, 18 loss function variants were implemented for the ablation study; their families and hyperparameters are listed in Table~\ref{tab:loss_variants_bg} (Section~\ref{sec:bg:loss_catalogue}).
 All 18 variants share the same backbone architecture, projection head, training protocol, and augmentation pipeline, differing only in the loss computation module.
 This design ensures that performance differences are attributable to the loss function alone.
 
@@ -1527,7 +1494,7 @@ Section~\ref{sec:eval:pattern} sits on top of this corrected baseline.
 \label{sec:eval:pattern:singlerun}
 
 Prior to the rigorous K-fold evaluation, all 18 loss function variants
-(Table~\ref{tab:loss_variants}) were screened on a single 80/20
+(Table~\ref{tab:loss_variants_bg}) were screened on a single 80/20
 train/test split (509 training tiles, 128 test tiles) to identify the
 top performers for the computationally expensive multi-seed
 cross-validation.
