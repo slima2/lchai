@@ -1262,6 +1262,9 @@ All AUROC values of the five deep conditions are best-epoch values
 selected on the test fold (Section~\ref{sec:impl:mutation:training});
 the bias this introduces is common to the five conditions and is
 quantified in Section~\ref{sec:eval:lim:design}.
+The absolute values are therefore upper bounds of the generalisation
+performance; the comparisons among the five deep conditions, which
+share the same selection rule, are the robust part of the results.
 
 \subsection{Primary Results: LUAD-Only Benchmark}
 \label{sec:eval:mutation:luad}
@@ -2478,6 +2481,9 @@ EAGLE, CHIEF, and this book).
 The discussion below focuses on the three comparable-scale public
 studies ($N < 1{,}000$) and on the structural gap to large-scale
 proprietary studies.
+The values of this book entering these comparisons are
+best-epoch-on-test values and should be read as upper bounds
+(Section~\ref{sec:eval:lim:design}).
 
 \textbf{Key comparisons at matched scale:}
 

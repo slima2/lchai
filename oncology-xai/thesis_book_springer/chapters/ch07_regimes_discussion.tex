@@ -152,7 +152,10 @@ Tomita~et~al.~\cite{tomita2022tranon} on TP53 and EGFR (0.692 and
 0.681)
 (Section~\ref{sec:eval:literature}), so the addition of an
 inspectable pattern channel \emph{costs no AUROC} relative to
-public-data peers.
+public-data peers. The equivalence with B2 is the robust part of
+this statement; the comparison with published studies rests on
+best-epoch-on-test values and is an upper-bound comparison
+(Section~\ref{sec:eval:lim:design}).
 The gap to foundation-scale studies (DeepGEM, EAGLE, CHIEF) tracks
 the public-vs-proprietary data asymmetry on a log axis, a
 structural cohort-size effect, not a methodological ceiling
@@ -837,6 +840,11 @@ subtype-distribution model; under the matched TCGA protocol the
 results are also at or above Saldanha on five of six genes).
 The criterion establishes competitiveness only; greater benefit
 under scarcity is untested.
+The verdict compares best-epoch-on-test values with published
+figures and therefore holds only as an upper-bound comparison: a
+selection bias at the upper end of the measured range ($+0.11$) would
+place TP53 and EGFR below both reference studies
+(Section~\ref{sec:eval:lim:design}).
 
 \subsection{RQ6: Can the Pipeline Produce Ontology-Grounded Case Explanations?}
 \label{sec:eval:rq6}
@@ -1110,7 +1118,14 @@ consistent; the comparison against B1 (XGBoost, fit once on the
 training fold and evaluated once) is tilted in favour of the MIL
 conditions, and the absolute values should not be compared with
 studies that select on an inner validation set without that caveat.
-An inner-validation re-run is planned as short-term work
+The AUROC values of this book are therefore upper bounds of the
+generalisation performance, not unbiased estimates.
+The relative findings (Findings~1--6) are the robust part of the
+evaluation; the verdicts that rest on absolute levels (the Conclusive
+labels of TP53 and EGFR, which clear the $0.70$ threshold by at most
+$0.018$, and the RQ5 comparison with published studies) should be read
+as upper-bound statements until the inner-validation re-run is
+completed. An inner-validation re-run is planned as short-term work
 (Section~\ref{sec:disc:future:short}).
 
 \textbf{AUROC measures ranking, not deployment readiness, and
