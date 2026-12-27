@@ -9,8 +9,8 @@ the design and implementation of the loss and benchmarks it against 17
 alternatives in a single-run screening and against four representatives
 of the loss families (ArcFace, SphereFace, Softmax and the sub-centre
 FuzzyArcLoss~V3) in a 15-run K-fold protocol, where FuzzyArcLoss~V2 obtains the highest
-mean macro-F1 ($92.31\%\pm2.05$, statistically tied with ArcFace and
-Softmax), and its advantage depends on morphological boundaries rather than on
+mean macro-F1 ($92.31\%\pm2.05$, significantly above SphereFace,
+$p=0.0011$, and statistically tied with ArcFace, Softmax and V3), and its advantage depends on morphological boundaries rather than on
 class size, a rule that transfers to other grading problems in
 pathology.}
 
@@ -21,6 +21,3 @@ background on angular margins and fuzzy sets,
 Sections~\ref{sec:meth:pattern_classifier}--\ref{sec:uc:pipeline_fixes}
 describe the design, the implementation and the audit of the training
 pipeline, and Section~\ref{sec:eval:pattern} reports the evaluation.
-
-% BOOK-TODO: the design section (~5,600 words) and the implementation
-% section overlap; merge them and move hyperparameter detail to Appendix A.

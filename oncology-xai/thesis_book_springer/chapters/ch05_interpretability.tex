@@ -63,10 +63,9 @@ evidence levels:
     values and fifteen pairwise interaction indices as
     \emph{intrinsic} parameters of the trained model
     (Section~\ref{sec:bg:choquet:secondorder}); and the system
-    instruments six complementary inspection levels (attention,
-    pattern overlay, SHAP, intrinsic Shapley, channel ablation,
-    fuzzy linguistic labels) that must be considered jointly to
-    reach a conclusion about a slide.
+    instruments six complementary inspection levels
+    (Section~\ref{sec:bg:dual_interpretability}) that must be
+    considered jointly to reach a conclusion about a slide.
     Interpretability claims of this book are therefore
     \emph{empirically evaluated} in
     this chapter at two distinct levels of evidence:
@@ -148,14 +147,9 @@ Two SHAP variants are employed:
     the ``SHAP Split (Emb/Pat)'' bar in the mutation report.
 
     \textbf{Reproducibility note:} DeepSHAP uses a random background
-    sample for the reference distribution.
-    LCHAI fixes the random seed (\texttt{seed=42}) to ensure
-    reproducible SHAP values across runs on the same slide.
-    Nevertheless, the stochastic nature of gradient-based SHAP
-    means that the \emph{exact percentages} may vary slightly if the
-    background sampling strategy changes; the
-    \emph{directional interpretation} (e.g., ``embedding-dominated''
-    vs.\ ``pattern-dominated'') is robust across runs.
+    sample for the reference distribution; its run-to-run variability
+    and the fixed-seed protocol used for the values reported in this
+    book are described in Section~\ref{sec:eval:interp:attention}.
 \end{itemize}
 
 \textbf{Important distinction:} SHAP/DeepSHAP (this section) and the
@@ -204,7 +198,7 @@ The pattern-informed approach in this book adds a second layer of interpretabili
 \subsection{Six-Level Interpretability: The Proposed Approach}
 \label{sec:bg:dual_interpretability}
 
-The combination of attention-based spatial explanations, pattern-based semantic explanations, feature attribution, intrinsic Shapley values, and feature channel ablation yields what this book terms a \emph{six-level interpretability framework}.
+The combination of attention-based spatial explanations, pattern-based semantic explanations, feature attribution, intrinsic Shapley values, feature channel ablation, and fuzzy linguistic labelling yields what this book terms a \emph{six-level interpretability framework}.
 For any mutation prediction, the system provides six complementary levels of explanation:
 \begin{enumerate}
     \item \textbf{Spatial attention map}: which tiles contributed most to the prediction.
@@ -265,13 +259,11 @@ model cannot ignore because it was trained to use the concatenated
 representation.
 
 This distinction is central to the interpretability analysis of this
-book (Section~\ref{sec:eval:interp:enrichment}): the per-slide
-ablation comparison reveals that patterns measurably improve
-prediction for only one of six genes (KRAS, $+7.6$\,pp) while
-actively degrading it for others (e.g., KEAP1, $-44.7$\,pp), despite
-SHAP attributing 60\% of the signal to patterns for KEAP1.
-The dual use of SHAP (attribution) and ablation (utility) provides a
-more complete interpretability picture than either method alone.
+book: on the six representative slides the two signals diverge
+sharply (Section~\ref{sec:eval:interp:enrichment},
+Table~\ref{tab:enrichment_summary}), so the dual use of SHAP
+(attribution) and ablation (utility) provides a more complete
+picture than either method alone.
 
 %% FROM THESIS Section 4.5: Interpretability Framework
 % ============================================================================
@@ -279,7 +271,7 @@ more complete interpretability picture than either method alone.
 \label{sec:meth:interpretability}
 % ============================================================================
 
-The interpretability framework operates at six levels, providing what this book terms a \emph{six-level interpretability framework}.
+This section defines each of the six levels introduced in Section~\ref{sec:bg:dual_interpretability}.
 
 \subsection{Level 1: Spatial Attention Maps}
 \label{sec:meth:interp:attention}
@@ -503,34 +495,12 @@ picture:
     even the residual attention degrades prediction. Example: STK11
     (SHAP 10\% pattern, $\Delta = -5.5$\,pp).
 \end{itemize}
-Figure~\ref{fig:shap_ablation_quadrant} maps all six genes into this
-two-dimensional space, revealing the dissociation between
-\emph{attribution} (what the model attends to) and \emph{utility}
-(what actually helps), a key finding of the evaluation
-(Section~\ref{sec:eval:interp:enrichment}).
-
-\begin{figure}[!tbp]
-\centering
-\includegraphics[width=0.85\textwidth]{chapters/figures/shap_ablation_quadrant.png}
-\caption[Attribution vs utility: SHAP pattern attribution versus
-ablation delta for six genes]{%
-    Attribution versus utility for the six target genes on
-    representative TCGA-LUAD slides.
-    The $x$-axis shows $\Delta_{\text{pat}}$ (pattern ablation delta
-    in percentage points); the $y$-axis shows SHAP pattern attribution
-    (\%).
-    KRAS occupies the top-right quadrant (patterns attend and help);
-    KEAP1 and TP53 occupy the top-left (patterns attend but hurt, the
-    most clinically dangerous miscalibration);
-    STK11 falls in the bottom-left (patterns ignored and still degrade
-    prediction).
-    Values are those of Table~\ref{tab:enrichment_summary}; the same
-    plane appears with transposed axes in
-    Figure~\ref{fig:keap1_attention_vs_utility}.
-    This dissociation motivates the gene-dependent method selection
-    strategy (Finding~2).}
-\label{fig:shap_ablation_quadrant}
-\end{figure}
+Figure~\ref{fig:keap1_attention_vs_utility}
+(Section~\ref{sec:eval:tcga:keap1}) maps the six representative
+slides into this two-dimensional space, revealing the dissociation
+between \emph{attribution} (what the model attends to) and
+\emph{utility} (what actually helps), a key finding of the
+evaluation (Section~\ref{sec:eval:interp:enrichment}).
 
 \subsection{Per-Slide vs.\ Per-Gene Model Arbitration: Why Model
 Selection Happens at the Cohort Level}
@@ -695,7 +665,7 @@ clinicians to assess without calibrated reference scales.
 Level~6 addresses this by applying trapezoidal fuzzy membership
 functions (Section~\ref{sec:bg:fuzzy:sets}) to classify each numeric
 output into a \emph{linguistic label}, an intensity term such as
-``Moderate~$\uparrow$'' (for a supra-additive interaction index) or
+``Moderate Synergy'' (for a supra-additive interaction index) or
 ``Embedding-Led'' (for the SHAP balance).
 Five fuzzy scales are defined (Table~\ref{tab:fuzzy_scales}):
 SHAP Balance, Shapley Profile, Shapley Individual, Interaction Index,
@@ -776,7 +746,7 @@ is reported in Section~\ref{sec:impl:lchai:ui:viewer}.
 \textbf{Delta training formulation.}
 Upon submission, the system performs \emph{head-only fine-tuning}:
 the CTransPath backbone ($\sim$23M parameters) and the projection
-head ($768 \to 512$) are frozen, and only the FuzzyArcLoss~V2 cosine
+head (from $768$ to $512$ dimensions) are frozen, and only the FuzzyArcLoss~V2 cosine
 classification head ($\mathbf{W} \in \mathbb{R}^{6 \times 512}$,
 $\sim$3{,}072 parameters) is updated.
 The training data consists of the corrected tile embeddings
@@ -929,7 +899,7 @@ The qualitative conclusion (which pathway dominated the prediction)
 is stable.
 The percentages reported in this section and in
 Table~\ref{tab:enrichment_summary} come from a single deterministic
-run with \texttt{seed=42} to allow exact reproduction; running the
+run with a fixed random seed to allow exact reproduction; running the
 analysis with a different seed will produce slightly different
 numbers but the same dominance ordering.
 
@@ -1049,14 +1019,11 @@ In engineering terms, \textbf{the deployed model would predict
 TP53 \emph{better} if the pattern channel were ablated at
 inference time on this slide}: the pattern channel is consulted,
 but its contribution to the final probability is negative.
-This is a clean instance of a recurring divergence in this
-chapter, between \emph{feature attribution} (SHAP, which measures
-how much each input channel \emph{moves} the model's output) and
-\emph{causal contribution} (ablation, which measures whether the
-channel's presence improves the prediction at all).
-$39\%$ SHAP attribution to the pattern channel does not mean
-patterns help, it means the prediction is sensitive to them,
-and on this slide that sensitivity points the wrong way.
+This is the first instance of the attribution-versus-utility
+divergence defined in Section~\ref{sec:meth:interp:ablation}:
+$39\%$ SHAP attribution to the pattern channel means the prediction
+is sensitive to patterns, and on this slide that sensitivity points
+the wrong way.
 Figure~\ref{fig:tp53_two_scales} summarises the argument
 geometrically: the TP53 signal lives at two spatial scales, each
 routed through a distinct channel; on this slide only the
@@ -1104,7 +1071,7 @@ Conclusive, cohort mean 5-fold AUROC~$= 0.701$;
 Table~\ref{tab:viz_folds}).
 The slide exhibits a strongly micropapillary-dominant morphological profile:
 micropapillary (94.94\%), solid (3.16\%), acinar (1.39\%),
-lepidic (0.3\%), and cribriform (0.16\%).
+lepidic (0.3\%), cribriform (0.16\%), and papillary (0.05\%).
 Despite the homogeneous pattern composition, the model assigns a low
 EGFR probability, a false negative.
 
@@ -1173,7 +1140,7 @@ Three factors explain why:
     and clinically heterogeneous and not consistently linked to
     any specific growth
     pattern~\cite{brindel2020uncommonegfr}.
-    Trained against the binary label \texttt{EGFR\_status}, the
+    Trained against the binary EGFR mutation label, the
     classifier therefore averages the morphological signal over
     this long tail; on slides whose underlying variant lives in
     the tail, the conditional input distribution diverges from
@@ -1245,21 +1212,10 @@ nor the pattern classification captures EGFR evidence on this
 slide.
 
 \paragraph{Per-slide model arbitration is moot on this slide.}
-With every ablation pathway near zero, no counterfactual
-rescue is available: the question \emph{``would another model
-have predicted this slide correctly?''} resolves negatively
-for every candidate, and the slide-level outcome coincides
-with what the gene-level model selection rule would have
-produced under any of the three ablation models or FC-MIL.
-This is the conservative behaviour the rule is designed to
-deliver when the morphological signal is genuinely absent
-rather than merely mismatched.
-The same rule, on slides where one ablation \emph{does}
-expose a counterfactual rescue (e.g.\ KEAP1 slide
-TCGA-49-AAR9; Section~\ref{sec:eval:tcga:keap1}), forbids the
-per-slide override; its formal justification is given in
-Section~\ref{sec:meth:interp:gene_vs_slide_selection}
-(Figure~\ref{fig:per_slide_arbitration_fails}).
+With every ablation pathway near zero, no candidate model would
+have rescued the prediction, so the gene-level selection rule
+(Section~\ref{sec:meth:interp:gene_vs_slide_selection}) costs
+nothing here.
 
 \textbf{Why this failure is informative, not just wrong.}
 This is the case for which the framework's three-channel
@@ -1291,7 +1247,7 @@ S768I, L861Q) keeps evolving~\cite{brindel2020uncommonegfr}.
 LCHAI~v2.0 does not freeze these associations into the model: they
 are stored explicitly in the three-tier knowledge graph
 (Section~\ref{sec:eval:rq6}), where every edge carries a
-\texttt{provenance} attribute distinguishing curated assertions
+provenance attribute distinguishing curated assertions
 (WHO, OncoKB, FDA) from inferred or discovered relations.
 The DeepSearch pipeline (Section~\ref{sec:eval:rq7}) periodically
 queries PubMed, Semantic Scholar, and arXiv and incorporates new
@@ -1313,14 +1269,13 @@ FC-MIL Prediction}
 Figure~\ref{fig:attn_kras_tp} shows the LCHAI~v2.0 output for slide
 TCGA-55-7815, a KRAS-mutant case predicted with very high confidence
 via FC-MIL (P(mut)~$= 0.965$, method: FC-MIL).
-KRAS carries a population-level \textbf{Inconclusive} label regardless
-of this slide-level confidence (cohort mean 5-fold
-AUROC~$= 0.609 < 0.70$; Table~\ref{tab:viz_folds}), the system
-caveats the prediction at the gene-cohort level even when the
-per-slide confidence is high, which is the precise behaviour the
-Conclusive/Inconclusive criterion is designed to enforce.
+KRAS nevertheless carries a population-level \textbf{Inconclusive}
+label (cohort mean 5-fold AUROC~$= 0.609 < 0.70$;
+Table~\ref{tab:viz_folds}), the decoupling anticipated in the
+case-study preamble.
 The slide is 79.44\% micropapillary-classified with 17.14\% acinar content and minor
-cribriform (2.5\%) and solid (0.64\%) components.
+cribriform (2.5\%) and solid (0.64\%) components; lepidic and
+papillary together account for the remaining 0.28\%.
 The SHAP balance is 56\% embedding / 44\% pattern (fuzzy
 classification: \emph{Balanced}).
 
@@ -1331,7 +1286,7 @@ Shapley values $\phi_k$ and the interaction indices $I_{kl}$ are
 derived;
 Equation~\ref{eq:fuzzy_measure_method},
 Section~\ref{sec:meth:choquet:params}) are learned during training
-and frozen in the deterministic checkpoint (\texttt{seed=42}).
+and frozen in the deterministic (fixed-seed) checkpoint.
 We therefore call them \emph{global} in the sense of
 \emph{model-level rather than case-level}: the same 21 numbers
 govern the Choquet aggregation for every KRAS slide, every TP53
@@ -1346,9 +1301,10 @@ concrete on a real slide.
 The Shapley values ($\phi_{\text{cri}} = 0.170$,
 $\phi_{\text{sol}} = 0.168$, $\phi_{\text{aci}} = 0.167$;
 Table~\ref{tab:choquet_shapley}) are essentially flat, all six
-channels sit within $\pm 0.005$ of the uniform value $1/6 \approx
-0.167$ and are classified as \emph{Near-Uniform}.
-A near-uniform Shapley profile means the model has no preferred
+channels sit within $\pm 0.004$ of the uniform value $1/6 \approx
+0.167$ (spread $0.006$), and the profile is classified as
+\emph{Uniform}.
+A uniform Shapley profile means the model has no preferred
 single pattern for KRAS; on its own, this profile is not
 discriminative.
 The genuine FC-MIL contribution on KRAS lies in the
@@ -1387,8 +1343,9 @@ mechanism standard additive heads cannot capture.
     \textbf{Top right}: ABMIL attention map.
     \textbf{Bottom left}: SHAP decomposition: 56\% embedding / 44\% pattern.
     \textbf{Bottom right}: Ablation: Combined (85.8\%) outperforms Emb-only
-    (78.2\%), the \emph{only gene where patterns measurably improve prediction}
-    ($+7.6$\,pp).}
+    (78.2\%), the \emph{only representative slide on which patterns
+    measurably improve prediction} ($+7.6$\,pp; PI-ABMIL concatenation
+    model, which has no Choquet branch).}
 \label{fig:attn_kras_tp}
 \end{figure}
 
@@ -1433,8 +1390,13 @@ Figure~\ref{fig:kras_mu_subset_lattice} makes this concrete on
 TCGA-55-7815: of the four relevant subsets of
 $\{\mathrm{lepidic},\,\mathrm{solid}\}$, only one (the joint
 subset) receives a bump, raising
-$\mu(\{\mathrm{lep,\,sol}\})$ from $0.333$ (the additive baseline
-$\phi_{\mathrm{lep}} + \phi_{\mathrm{sol}}$) to $0.365$.
+$\mu(\{\mathrm{lep,\,sol}\})$ from $0.333$ (the additive baseline,
+approximated by $\phi_{\mathrm{lep}} + \phi_{\mathrm{sol}}$) to
+$0.365$.
+Both memberships are small on this slide (solid $0.64\%$, lepidic
+below $0.3\%$), so the slide illustrates the mechanism rather than
+proving that the bump drives this particular prediction; the
+cohort-level evidence for the interaction is given in Finding~2.
 
 \begin{figure}[!tp]
 \centering
@@ -1450,9 +1412,13 @@ TCGA-55-7815]{%
     $0.365$): the other three subsets are unchanged because the
     interaction term only fires when \emph{both} patterns are in
     $S$.
-    Right panel: on TCGA-55-7815 both memberships are non-zero, so
-    the Choquet integral uses the bumped value in the FC-MIL
-    prediction ($P = 0.965$). The $+7.6$\,pp Combined-vs-Embeddings
+    Singleton bars are drawn at the Shapley values $\phi_k$, an
+    approximation of the singleton masses; the bump itself is exact,
+    because in a 2-additive measure
+    $\mu(\{j,k\}) - \mu(\{j\}) - \mu(\{k\}) = I_{jk}$.
+    Bottom panel: on TCGA-55-7815 both memberships are non-zero
+    (solid $0.64\%$, lepidic below $0.3\%$), so the Choquet integral
+    uses the bumped value in the FC-MIL prediction ($P = 0.965$). The $+7.6$\,pp Combined-vs-Embeddings
     gap reported in Figure~\ref{fig:attn_kras_tp} is measured on the
     linear-concatenation (PI-ABMIL) model, which has no Choquet
     branch, and is therefore independent evidence that the pattern
@@ -1466,8 +1432,9 @@ The Combined model (PI-ABMIL, 85.8\%) outperforms the Embeddings-only model
 Figure~\ref{fig:attn_kras_tp}); this gap is a property of the
 concatenation model, not of the Choquet aggregation, which enters
 only through the FC-MIL prediction $P = 0.965$.
-\textbf{KRAS is the only gene among the six where adding pattern
-information measurably improves the prediction}, in line with its
+\textbf{KRAS is the only one of the six representative slides on which
+adding pattern information measurably improves the prediction}, in
+line with its
 classification under Regime~C (cross-term in label space; Finding~2),
 whose Choquet branch is \emph{constructive} (Finding~6,
 Section~\ref{sec:eval:mutation:finding6}), the only gene in
@@ -1483,15 +1450,13 @@ TCGA-49-AAR0, an STK11-mutant case predicted with low mutation
 probability (P(mut)~$= 0.046$, method: PI-ABMIL;
 population-level: \textbf{Inconclusive}, cohort mean 5-fold
 AUROC~$= 0.695 < 0.70$; Table~\ref{tab:viz_folds}).
-As established in the case-study preamble
-(Section~\ref{sec:eval:interp:attention}), the slide-level
-evidence below does \emph{not} re-label this slide; it explains
-\emph{why} the cohort AUROC sits where it does.
 The slide is overwhelmingly micropapillary-classified ($98.68\%$)
 with negligible representation of other patterns (acinar
 $0.89\%$, solid $0.41\%$).
 The SHAP decomposition shows $90\%$ embedding / $10\%$ pattern
-contribution (fuzzy classification: \emph{Embedding-Dominated}).
+contribution ($89.6\%$ / $10.4\%$ unrounded; fuzzy classification:
+\emph{Embedding-Led}, at the boundary with
+\emph{Embedding-Dominated}).
 
 At the population level, STK11 sits in Regime~B (out-of-ontology
 signal; Finding~2), whose Choquet branch is
@@ -1613,8 +1578,8 @@ Three factors explain why:
     outside the six-pattern ANORAK ontology entirely.
     Whatever STK11 signal the system recovers must therefore
     live in the CTransPath embeddings, which is exactly the
-    biology behind STK11's embedding-dominant classification at
-    the population level
+    biology behind STK11's engaged-but-unproductive Choquet
+    branch at the population level
     (Finding~6, Section~\ref{sec:eval:mutation:finding6};
     Figure~\ref{fig:choquet_regimes}, right).
     Like KEAP1 (Section~\ref{sec:eval:tcga:keap1}) and RBM10
@@ -1636,31 +1601,26 @@ Three factors explain why:
     either choice, unlike KEAP1, where the pattern penalty
     flipped a true positive into a false negative
     (Section~\ref{sec:eval:tcga:keap1}).
-    The mechanism is the slide-level realisation of STK11's
-    population-level \emph{engagement without conversion}
-    signature
-    (Figure~\ref{fig:choquet_variance_map}, upper-left): with
-    no superadditive pattern pair to exploit, an active Choquet
-    branch can only contribute variance, and on a near one-hot
-    pattern vector that variance reduces to noise.
+    The mechanism parallels STK11's population-level
+    \emph{engagement without conversion} signature in FC-MIL
+    (Figure~\ref{fig:choquet_variance_map}, upper-left), but here
+    it operates in PI-ABMIL, which has no Choquet branch: with no
+    discriminative pattern signal to exploit, the concatenated
+    pattern channel can only contribute variance, and on a near
+    one-hot pattern vector that variance reduces to noise.
 
     \item \textbf{STK11 is population-level Inconclusive, with
     low prevalence and substantial AUROC--AUPRC gap.}
     STK11 has a cohort prevalence of $13.3\%$ (the
     second-lowest of the six target genes; $67$ mutated slides)
-    and a mean 5-fold AUROC of $0.695$, which is \emph{below}
-    the Hosmer--Lemeshow $0.70$ threshold for acceptable
-    discrimination~\cite{hosmer2000applied} and earns STK11 the
-    \emph{Inconclusive} label.
+    and a mean 5-fold AUROC of $0.695$, just below the $0.70$
+    threshold (hence \emph{Inconclusive}).
     Mechanically, AUROC~$= 0.695$ means roughly $30\%$ of
     (mutant, wild-type) pairs are mis-ranked, and the low
     prevalence forces precision down further: the corresponding
     mean AUPRC is only $\approx 0.31$
-    (Figure~\ref{fig:auprc_by_gene}).
-    This overlap manifests in both directions, wild-type
-    slides receiving high STK11 scores (the false-positive
-    side) and STK11-mutant slides receiving low scores (the
-    false-negative side).
+    (Figure~\ref{fig:auprc_by_gene}); the same two-sided score
+    overlap discussed for EGFR applies.
     A slide whose visual content lacks the specific
     micro\-en\-vi\-ron\-mental texture that CTransPath
     associates with STK11 is precisely the kind of case that
@@ -1699,8 +1659,8 @@ gene its Inconclusive label.
     association is non-discriminative against TP53- and
     KRAS-mutant tumours; on this
     $98.68\%$-micropapillary slide the 6-d pattern vector is
-    near one-hot, so the Choquet branch only adds noise
-    (\emph{closed}, Combined~$= 4.6\%$).
+    near one-hot, so the concatenated pattern channel of PI-ABMIL
+    only adds noise (\emph{closed}, Combined~$= 4.6\%$).
     Bottom bands separate the two levels of the conclusion:
     \emph{given} (cohort AUROC $= 0.695 < 0.70$,
     population-level Inconclusive) and
@@ -1712,30 +1672,12 @@ gene its Inconclusive label.
 
 \paragraph{Why LCHAI~v2.0 does not switch to the Emb-only model
 for this slide.}
-On TCGA-49-AAR0 the Embeddings-only counterfactual ($10.1\%$) is
-\emph{less wrong} than the deployed PI-ABMIL prediction
-($4.6\%$), but both probabilities sit below the $0.5$ decision
-threshold and the slide remains a false negative under either
-choice.
-The arbitration question is therefore not whether Emb-only would
-have rescued the prediction (it would not) but whether a smaller
-absolute error justifies overriding the gene-level model
-selection rule on a slide-by-slide basis.
-LCHAI~v2.0 does not perform that override, for the reasons
-formalised in
-Section~\ref{sec:meth:interp:gene_vs_slide_selection}
-(Figure~\ref{fig:per_slide_arbitration_fails}).
-On STK11, the relevant cohort-level statistic is that PI-ABMIL
-ranks ahead of B2 in expectation
-($+0.011$ AUROC; Table~\ref{tab:p_vs_b2}), deploying the
-per-gene best-in-expectation model on every STK11 slide
-minimises expected misranking risk under label-blind inference,
-at the cost of accepting individual slides like this one where
-a smaller error was hypothetically achievable.
-This trade-off is documented in
-Section~\ref{sec:disc:lim:method}, with a label-free
-mixture-of-experts gate listed as future work in
-Section~\ref{sec:disc:future:moe_gate}.
+The Embeddings-only counterfactual ($10.1\%$) is \emph{less wrong}
+than the deployed PI-ABMIL prediction ($4.6\%$), but both sit below
+the $0.5$ threshold, so switching would not rescue the slide; the
+gene-level rule (Section~\ref{sec:meth:interp:gene_vs_slide_selection})
+keeps PI-ABMIL, which ranks ahead of B2 in expectation on STK11
+($+0.011$ AUROC; Table~\ref{tab:p_vs_b2}).
 
 
 \subsubsection{KEAP1: Less Pattern-Specific Signal in a Solid-Classified Dominant Slide}
@@ -1746,10 +1688,6 @@ TCGA-49-AAR9, a KEAP1-mutant case predicted with low mutation
 probability (P(mut)~$= 0.247$, method: PI-ABMIL;
 population-level: \textbf{Inconclusive}, cohort mean 5-fold
 AUROC~$= 0.610 < 0.70$; Table~\ref{tab:viz_folds}).
-As established in the case-study preamble
-(Section~\ref{sec:eval:interp:attention}), the slide-level
-evidence below does \emph{not} re-label this slide; it explains
-\emph{why} the cohort AUROC sits where it does.
 The slide exhibits a solid-classified dominant profile (64.14\%) with
 micropapillary (20.68\%), acinar (14.18\%), and minor lepidic (0.28\%) content.
 The SHAP decomposition is striking: 40\% embedding / 60\% pattern,
@@ -1824,7 +1762,7 @@ Figure~\ref{fig:attn_keap1_tp} (bottom right).
     \textbf{Top right}: ABMIL attention map, broad and diffuse.
     \textbf{Bottom left}: SHAP decomposition: 40\% embedding / 60\% pattern.
     \textbf{Bottom right}: Ablation: Combined (24.7\%) drops sharply from
-    Emb-only (69.4\%): the heterogeneous pattern composition introduces
+    Emb-only (69.3\%): the heterogeneous pattern composition introduces
     strong interference ($-44.7$\,pp).}
 \label{fig:attn_keap1_tp}
 \end{figure}
@@ -1880,31 +1818,30 @@ Three factors explain why:
     micropapillary 20.68\%, acinar 14.18\%) with no dominant
     pattern, and the ablation panel of
     Figure~\ref{fig:attn_keap1_tp} shows the consequence: the
-    Embeddings-only model reaches $69.4\%$ (\emph{above} the
+    Embeddings-only model reaches $69.3\%$ (\emph{above} the
     $0.5$ decision threshold, which alone would have made this
     slide a true positive) while the Combined model drops to
     $24.7\%$, a $-44.7$\,pp penalty that crosses the threshold
     and produces the false negative.
-    The mechanism is precisely the pair-bias mismatch of the
-    \emph{spread} reading of Regime~B: with a heterogeneous tile mix
-    and no documented KEAP1 pattern indicator, the Choquet
-    branch finds no superadditive pair to lock onto and
-    contributes noise that drowns the embedding pathway's signal.
-    PI-ABMIL, whose graded pattern memberships do not assume any
-    pair structure, beats both B2 and FC-MIL on KEAP1 at the
-    population level (Table~\ref{tab:p_vs_b2}) and is the
-    selected method on this slide; on this particular case, even
-    PI-ABMIL cannot fully overcome the absence of a learnable
-    pattern correlate, leaving $P = 0.247 < 0.5$.
+    The deployed model here is PI-ABMIL, which has no Choquet
+    branch: with a heterogeneous tile mix and no documented KEAP1
+    pattern indicator, its concatenated pattern channel carries
+    no discriminative signal and contributes interference that
+    drowns the embedding pathway's signal.
+    The pair-bias mismatch of the \emph{spread} reading of
+    Regime~B is the corresponding diagnosis for FC-MIL at the
+    population level, and it is why PI-ABMIL, whose graded pattern
+    memberships do not assume any pair structure, beats both B2
+    and FC-MIL on KEAP1 (Table~\ref{tab:p_vs_b2}); on this
+    particular slide, even PI-ABMIL cannot overcome the absence of
+    a learnable pattern correlate, leaving $P = 0.247 < 0.5$.
 
     \item \textbf{KEAP1 is population-level Inconclusive, with
     heavily overlapping score distributions.}
     KEAP1 has a prevalence of only $18.2\%$ in the benchmark cohort
     (Table~\ref{tab:mutation_prevalence}) and a mean 5-fold
-    AUROC of $0.610$, which is \emph{below} the
-    Hosmer--Lemeshow $0.70$ threshold for acceptable
-    discrimination~\cite{hosmer2000applied}, hence the
-    Inconclusive label of Table~\ref{tab:viz_folds}.
+    AUROC of $0.610$ (hence \emph{Inconclusive};
+    Table~\ref{tab:viz_folds}).
     Mechanically, AUROC $= 0.610$ means that around $39\%$ of
     (positive, negative) slide pairs are mis-ranked, a
     substantially heavier overlap of mutant and wild-type score
@@ -1921,16 +1858,11 @@ Three factors explain why:
 This case is also the most extreme demonstration in the cohort
 of a recurring lesson of the interpretability framework:
 \textbf{a model can pay strong attribution to an input channel
-and still be hurt by it}.
-SHAP measures \emph{sensitivity} (how much the prediction
-moves when the channel's value changes) while channel ablation
-measures \emph{causal contribution}: whether the channel's
-presence improves the prediction at all.
-The two need not agree, and KEAP1 is the cohort case where they
-disagree most.
+and still be hurt by it} (the attribution-versus-utility
+distinction of Section~\ref{sec:meth:interp:ablation}).
 Figure~\ref{fig:keap1_attention_vs_utility} makes the divergence
 visible across the six representative slides: KEAP1 sits alone
-in the lower-right quadrant, combining the highest pattern
+at the bottom right of the plane, combining the highest pattern
 attribution ($60\%$) with the largest negative ablation delta
 ($-44.7$\,pp), well below every other gene and far from the
 diagonal that would be expected if SHAP attribution tracked
@@ -1959,13 +1891,13 @@ actual usefulness.
     into improved prediction.
     KEAP1 is the extreme outlier: the highest pattern attention
     in the cohort coincides with the largest negative
-    $\Delta_{\mathrm{pat}}$, the slide-level signature of the
-    pair-bias mismatch of the \emph{spread} reading of Regime~B
-    (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
-    Axes are transposed relative to
-    Figure~\ref{fig:shap_ablation_quadrant}.
-    KRAS is the only point in the upper half: a moderate-attention
-    case where patterns measurably help.}
+    $\Delta_{\mathrm{pat}}$, measured on PI-ABMIL (no Choquet
+    branch); it is the slide-level counterpart of the \emph{spread}
+    reading of Regime~B (Finding~6,
+    Section~\ref{sec:eval:mutation:finding6}).
+    KRAS is the only point clearly in the upper half (RBM10 sits on
+    the zero line): a moderate-attention case where patterns
+    measurably help.}
     \label{fig:keap1_attention_vs_utility}
 \end{figure}
 
@@ -1973,7 +1905,7 @@ actual usefulness.
 for this slide.}
 The ablation panel of Figure~\ref{fig:attn_keap1_tp} (bottom
 right) shows that the Embeddings-only counterfactual model
-$f_{\text{B2}}$ would have produced $P_{\text{emb}} = 69.4\%$
+$f_{\text{B2}}$ would have produced $P_{\text{emb}} = 69.3\%$
 on TCGA-49-AAR9 (above the $0.5$ decision threshold, a
 \emph{true positive}) whereas the deployed PI-ABMIL model
 returns $P_{\text{comb}} = 24.7\%$, a false negative.
@@ -1994,14 +1926,11 @@ On KEAP1, PI-ABMIL is the per-gene best-in-expectation model
 deployment minimises expected misranking risk across the cohort
 even when it produces this individual false negative.
 
-This trade-off (accepting individual slide-level false
-negatives to preserve cohort-level calibration) is discussed
-as a methodological limitation in
-Section~\ref{sec:disc:lim:method}, and a label-free
-mixture-of-experts gate as a future-work extension in
-Section~\ref{sec:disc:future:moe_gate}.
-The Level~5 ablation panel of LCHAI~v2.0 thus surfaces the
-counterfactual $P_{\text{emb}} = 69.4\%$ as an
+This trade-off is discussed as a methodological limitation in
+Section~\ref{sec:disc:lim:method}, with a label-free
+mixture-of-experts gate as future work
+(Section~\ref{sec:disc:future:moe_gate}); the ablation panel
+surfaces the counterfactual $P_{\text{emb}} = 69.3\%$ as an
 \emph{interpretability} signal (a transparency cue for the
 clinician that pattern-channel interference is the proximal
 cause of this false negative) rather than as a runtime override.
@@ -2016,10 +1945,6 @@ TCGA-78-7148, an RBM10-mutant case predicted with very low mutation
 probability (P(mut)~$= 0.017$, method: FC-MIL;
 population-level: \textbf{Inconclusive}, cohort mean 5-fold
 AUROC~$= 0.661 < 0.70$; Table~\ref{tab:viz_folds}).
-As established in the case-study preamble
-(Section~\ref{sec:eval:interp:attention}), the slide-level
-evidence below does \emph{not} re-label this slide; it explains
-\emph{why} the cohort AUROC sits where it does.
 The slide is $88.69\%$ micropapillary-classified with minor acinar
 ($8.15\%$) and solid ($2.57\%$) content.
 The SHAP decomposition shows $79\%$ embedding / $21\%$ pattern
@@ -2036,7 +1961,7 @@ Figure~\ref{fig:signal_tree}), with an engaged-but-unproductive
 Choquet branch (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
 FC-MIL does beat B2 by $+0.019$ AUROC
 ($0.661$ vs $0.642$; Table~\ref{tab:mutation_luad}), the largest FC-MIL gain in the cohort,
-but the Choquet branch is itself empty: on the seed-42 trained
+but the Choquet branch is itself empty: on the fixed-seed trained
 model the singleton spread is $0.0007$ with all $|I_{kl}| < 0.01$
 (Section~\ref{sec:eval:interp:choquet}).
 The lift therefore originates in the shared embedding pathway,
@@ -2161,7 +2086,7 @@ and the three factors below decompose why.
     Combined~$= 2.9\%$, Emb-only~$= 2.6\%$,
     Pat-only~$= 5.5\%$.
     Unlike KEAP1, where the embedding-only ablation reached
-    $69.4\%$ and the pattern channel \emph{flipped} the
+    $69.3\%$ and the pattern channel \emph{flipped} the
     decision by $-44.7$\,pp (a clear case in which each
     channel carried a signal that the other suppressed) here
     \emph{neither} channel recovers RBM10: the CTransPath
@@ -2169,24 +2094,25 @@ and the three factors below decompose why.
     signature, and the WHO-pattern channel finds no
     discriminative composition
     (Figure~\ref{fig:rbm10_cleanest_null}, panel b, contrasts
-    this collapse with the productive KEAP1 case).
-    This is the slide-level realisation of Regime~B's
+    this collapse with the KEAP1 case, where the embedding
+    pathway alone carries signal).
+    The three ablation models (PI-ABMIL, B2, B3) have no Choquet
+    branch; the deployed FC-MIL model tells the same story from
+    its own side, as the slide-level counterpart of Regime~B's
     \emph{engaged-but-unproductive} reading of RBM10
     (Finding~6, Section~\ref{sec:eval:mutation:finding6}):
-    the Choquet branch trains over a feature space that carries
+    its Choquet branch trains over a feature space that carries
     no RBM10-discriminative signal, latches onto a different
     pair of patterns at each cross-validation fold without
     ever locking onto a stable visual indicator, and on this
-    test slide degenerates to a near-uniform aggregation that
+    test slide reduces to a near-uniform aggregation that
     collapses with the rest of the prediction towards the prior.
 
     \item \textbf{RBM10 is population-level Inconclusive
     with the most extreme AUROC--AUPRC gap of the cohort.}
     RBM10 has a cohort prevalence of only $6.9\%$ ($35$
     mutated slides, the lowest of the six target genes) and a
-    mean 5-fold AUROC of $0.661$, below the
-    Hosmer--Lemeshow Conclusive threshold of $0.70$ used in
-    this book to gate slide-level interpretability claims.
+    mean 5-fold AUROC of $0.661$ (hence \emph{Inconclusive}).
     Read operationally, AUROC $= 0.661$ means that for
     roughly $34\%$ of (mutant, wild-type) slide pairs the
     wild-type slide receives the higher mutant score, i.e.\
@@ -2217,15 +2143,15 @@ and the three factors below decompose why.
     pattern anchor (Factor~1).
     \textbf{(b)} All three ablation pathways (Combined~$2.9\%$,
     Emb-only~$2.6\%$, Pat-only~$5.5\%$) collapse far below the
-    decision threshold, in contrast with the productive KEAP1
-    case (TCGA-49-AAR9), where the embedding pathway alone
-    reaches $69.4\%$ (Factor~2).
-    \textbf{(c)} Attention-vs-utility plane: RBM10 sits at the
-    origin ($\sim 21\%$ pattern attention,
-    $\Delta_{\text{pat}} \approx 0$), the slide-level
-    signature of an absent pattern channel, distinct from the
-    productive--destructive KEAP1 behaviour in the lower-right
-    (cf.\ Figure~\ref{fig:keap1_attention_vs_utility}).
+    decision threshold, in contrast with the KEAP1 case
+    (TCGA-49-AAR9), where the embedding pathway alone reaches
+    $69.3\%$ (Factor~2).
+    \textbf{(c)} Attention-vs-utility plane: RBM10 sits on the
+    zero-utility line ($\sim 21\%$ pattern attention,
+    $\Delta_{\text{pat}} = +0.3$\,pp), the slide-level signature
+    of an absent pattern channel, distinct from the destructive
+    KEAP1 behaviour (high attention, large negative utility;
+    cf.\ Figure~\ref{fig:keap1_attention_vs_utility}).
     \textbf{(d)} Cohort verdict: $6.9\%$ prevalence, mean
     5-fold AUROC~$= 0.661 < 0.70$, AUPRC~$\approx 0.18$;
     $P_{\text{mutant}} = 0.017$ falls deep in the
@@ -2249,29 +2175,17 @@ factors and the resulting abstention verdict in a single view).
 The same conclusion is reached from a different angle by the
 attention-vs-utility plane:
 Figure~\ref{fig:keap1_attention_vs_utility}, and panel~(c) of
-Figure~\ref{fig:rbm10_cleanest_null}, place RBM10 near the
-origin ($21\%$ pattern attention,
-$\Delta_{\text{pat}} \approx 0$), meaning the pattern channel
+Figure~\ref{fig:rbm10_cleanest_null}, place RBM10 on the
+zero-utility line ($21\%$ pattern attention,
+$\Delta_{\text{pat}} = +0.3$\,pp), meaning the pattern channel
 is neither productive nor destructive on this case but simply
 absent: the empirical signature of an unidentifiable label.
 
 \paragraph{Per-slide model arbitration is moot on this slide.}
-As in the EGFR case (Section~\ref{sec:eval:tcga:egfr}), all
-three ablation pathways on TCGA-78-7148 collapse to near-zero
-(Combined~$2.9\%$, Emb-only~$2.6\%$, Pat-only~$5.5\%$;
-Figure~\ref{fig:rbm10_cleanest_null}, panel b), so no
-counterfactual rescue is available.
-The engineering question of whether to override the gene-level
-model-selection rule on this slide is therefore not \emph{which}
-model to switch to but whether to switch at all, and for RBM10
-no candidate exists that would change the prediction's sign.
-The cohort-level rule that produces this near-zero outcome on
-RBM10 is the same rule that, on slides where one ablation does
-expose a counterfactual rescue (e.g.\ KEAP1 slide TCGA-49-AAR9,
-Section~\ref{sec:eval:tcga:keap1}), forbids the per-slide
-override; its formal justification is given in
-Section~\ref{sec:meth:interp:gene_vs_slide_selection}
-(Figure~\ref{fig:per_slide_arbitration_fails}).
+As for EGFR (Section~\ref{sec:eval:tcga:egfr}), every ablation
+pathway collapses near zero, so no candidate model would change
+the sign of the prediction
+(Section~\ref{sec:meth:interp:gene_vs_slide_selection}).
 
 
 \subsection{Pattern Attribution: LCHAI~v2.0 SHAP and Choquet Summary}
@@ -2288,13 +2202,10 @@ $\Delta_{\mathrm{pat}} = P_{\mathrm{combined}} -
 P_{\mathrm{emb\text{-}only}}$ (in pp; bottom-right ablation
 panels of
 Figures~\ref{fig:attn_tp53_tp}--\ref{fig:attn_rbm10_tp}).
-The latter is the central metric of the subsection: SHAP
-attribution measures \emph{sensitivity} (how much the
-prediction moves when the channel's value changes) while
-$\Delta_{\mathrm{pat}}$ measures \emph{causal contribution}:
-whether the channel's presence improves the prediction at all.
-The two quantities decouple sharply across the cohort
-(Figure~\ref{fig:keap1_attention_vs_utility}).
+The latter is the central metric of the subsection; it
+decouples sharply from SHAP attribution across the six slides
+(Section~\ref{sec:meth:interp:ablation};
+Figure~\ref{fig:keap1_attention_vs_utility}).
 
 \begin{table}[ht!]
 \centering
@@ -2318,9 +2229,8 @@ Methods: B2~= embeddings-only ABMIL, FC~= FC-MIL (ours),
 PI~= PI-ABMIL (ours).
 Co-mut.\ = other target genes also mutated in the same slide
 (from MAF).
-The variant class of each call is taken from the MAF
-\texttt{Variant\_Classification} field; the discussion is
-variant-class agnostic.}
+The variant class of each call is taken from the MAF variant
+classification field; the discussion is variant-class agnostic.}
 \label{tab:enrichment_summary}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}l l l c c l c c c c l@{}}
@@ -2336,7 +2246,7 @@ EGFR & 86-8280 & Missense &.076 & 76/24 & Micropap.\ (94.94\%) & B2 & 0.701 & \t
 KRAS & 55-7815 & Missense &.965 & 56/44 & Micropap.\ (79.44\%) & FC & 0.609 & \textsc{In} & $+7.6$ & TP, KEAP1 + RBM10 \\
 STK11 & 49-AAR0 & Missense &.046 & 90/10 & Micropap.\ (98.68\%) & PI & 0.695 & \textsc{In} & $-5.5$ & FN, TP53 + KEAP1 \\
 KEAP1 & 49-AAR9 & Missense &.247 & 40/60 & Solid (64.14\%) & PI & 0.610 & \textsc{In} & $-44.7$ & FN, TP53 \\
-RBM10 & 78-7148 & Splice\_Site &.017 & 79/21 & Micropap.\ (88.69\%) & FC & 0.661 & \textsc{In} & $+0.3$ & FN, KRAS + STK11 \\
+RBM10 & 78-7148 & Splice site &.017 & 79/21 & Micropap.\ (88.69\%) & FC & 0.661 & \textsc{In} & $+0.3$ & FN, KRAS + STK11 \\
 \hline
 \end{tabular}%
 }
@@ -2380,10 +2290,12 @@ mutation prediction poses rather than by which model wins on it:
     (RBM10, $n = 35$ mutated slides;
     Figure~\ref{fig:rbm10_cleanest_null}).
   \item \textbf{Regime~C} (cross-term in label space): for
-    KRAS the representative slide is a TP because FC-MIL's
-    Choquet integral reads the lepidic--solid co-presence that
-    proxies the missing IMA class
-    (Figures~\ref{fig:kras_lepidic_solid_proxy},~\ref{fig:kras_mu_subset_lattice}).
+    KRAS the representative slide is a TP, consistent with
+    FC-MIL's learned lepidic--solid interaction, the cohort-level
+    proxy for the missing IMA class (on this slide both
+    memberships are small, so the slide illustrates rather than
+    proves the mechanism;
+    Figures~\ref{fig:kras_lepidic_solid_proxy},~\ref{fig:kras_mu_subset_lattice}).
 \end{itemize}
 This is the genotype--phenotype mismatch that any image-only
 mutation predictor must confront, treated at the cohort level
@@ -2391,9 +2303,10 @@ in Section~\ref{sec:disc:genotype_phenotype}.
 
 \paragraph{Co-mutation context.}
 The \emph{Co-mut.} column shows that every representative slide
-carries at least one additional target-gene mutation, and two
-of them (TCGA-86-8280 and TCGA-49-AAR0) are effectively triple
-mutants under the cohort's six-gene scope.
+carries at least one additional target-gene mutation, and four
+of them (TCGA-86-8280, TCGA-55-7815, TCGA-49-AAR0 and
+TCGA-78-7148) are effectively triple mutants under the cohort's
+six-gene scope.
 LCHAI~v2.0's label structure is a marginal one, six
 independent binary classifiers $f_g(\mathbf{x})$, one per
 gene, so co-mutations enter the slide as nuisance variables
@@ -2415,10 +2328,6 @@ directly in Table~\ref{tab:enrichment_summary} once the SHAP
 column and the $\Delta_{\mathrm{pat}}$ column are read together:
 \textbf{a high SHAP pattern attribution does not imply a
 positive $\Delta_{\mathrm{pat}}$}.
-SHAP measures sensitivity; $\Delta_{\mathrm{pat}}$ measures
-causal contribution; the two coincide only when the pattern
-channel both attracts attribution \emph{and} produces a
-useful prediction shift.
 On these six slides the pattern channel measurably helps on a
 single case (KRAS, $\Delta_{\mathrm{pat}} = +7.6$\,pp) and is
 essentially neutral on two (EGFR $-0.5$\,pp, RBM10 $+0.3$\,pp;
@@ -2430,8 +2339,7 @@ $-5.5$\,pp (STK11), $-16.1$\,pp (TP53) and $-44.7$\,pp
 KEAP1 is the cohort's extreme outlier on this divergence: the
 highest pattern attribution (60\%) coincides with the largest
 negative $\Delta_{\mathrm{pat}}$
-(Figure~\ref{fig:keap1_attention_vs_utility}, lower-right
-quadrant).
+(Figure~\ref{fig:keap1_attention_vs_utility}, bottom right).
 The interpretive value of the pattern channel is therefore
 independent of, and on this cohort, often opposite to, its
 causal value: it explains \emph{why} predictions succeed or
@@ -2471,8 +2379,8 @@ the pattern channel ($\Delta_{\mathrm{pat}} = -16.1$\,pp;
 Figure~\ref{fig:attn_tp53_tp},
 Figure~\ref{fig:tp53_two_scales}), and KRAS reaches
 $P = 0.965$ under FC-MIL, whose lepidic--solid Choquet interaction
-($I_{\mathrm{lep,sol}} = +0.032$) is the only non-trivial pairwise
-term, with the pattern channel independently confirmed useful by the
+($I_{\mathrm{lep,sol}} = +0.032$) is the strongest of its pairwise
+terms, with the pattern channel independently confirmed useful by the
 PI-ABMIL ablation ($\Delta_{\mathrm{pat}} = +7.6$\,pp;
 Figure~\ref{fig:attn_kras_tp},
 Figure~\ref{fig:kras_mu_subset_lattice}).
@@ -2489,8 +2397,9 @@ interpretability through its learned 2-additive fuzzy measure:
 the Shapley values ($\phi_k$) and pairwise interaction indices
 ($I_{kl}$) are built-in model parameters, not post-hoc
 attributions (see Table~\ref{tab:shapley_distinction}).
-LCHAI~v2.0 displays these values in the Analysis tab for
-all six genes.
+LCHAI~v2.0 displays these values in the Analysis tab only on
+slides where the pattern channel helps (Combined probability
+above the Embeddings-only probability).
 
 \paragraph{When Choquet analysis is informative.}
 The Choquet integral aggregates pattern-level information, so its
@@ -2509,11 +2418,11 @@ $\Delta_{\mathrm{pat}} = +0.3$\,pp on TCGA-78-7148
 carrying its modest cohort lift.
 For the remaining four genes the pattern channel is destructive or
 essentially moot ($\Delta_{\mathrm{pat}} \leq 0$ for TP53, EGFR,
-STK11, KEAP1; Table~\ref{tab:enrichment_summary}); their Choquet
-Shapley profiles are still displayed in the LCHAI Analysis tab as
-``complementary'' but are not analysed here, because the Shapley
-decomposition of attention that does not improve prediction is
-descriptive rather than clinically actionable.
+STK11, KEAP1; Table~\ref{tab:enrichment_summary}); LCHAI therefore
+does not display their Choquet Shapley profiles on these slides,
+and they are not analysed here, because the Shapley decomposition
+of attention that does not improve prediction is descriptive
+rather than clinically actionable.
 
 \paragraph{Singleton Shapley values: why uniformity is itself the
 message.}
@@ -2521,8 +2430,9 @@ Table~\ref{tab:choquet_shapley} reports the singleton Shapley values
 for KRAS and RBM10.
 A perfectly uniform fuzzy measure would assign $\phi_k = 1/6
 \approx 0.1667$ to each pattern; we summarise deviation from this
-baseline with the \emph{spread}, defined as the standard deviation
-of the six $\phi_k$ across patterns and used as the input to the
+baseline with the \emph{spread}, defined as the difference between
+the largest and the smallest of the six $\phi_k$ and used as the
+input to the
 Shapley Profile fuzzy linguistic scale (\textsc{Uniform} to
 \textsc{Polarised}; Table~\ref{tab:fuzzy_scales},
 Section~\ref{sec:meth:interp:fuzzy_labels}).
@@ -2558,8 +2468,10 @@ Uniform & 0.167 & 0.167 & 0.167 & 0.167 & 0.167 & 0.167 \\
 For KRAS, the singleton values span only $0.005$ across the six
 patterns (Table~\ref{tab:choquet_shapley}, rounded to three
 decimals; the unrounded spread that drives the LCHAI fuzzy
-classifier is $0.0057$, classified as \textsc{Near-Uniform}), a
-deviation of $\pm 0.3\%$ from uniform.
+classifier is $0.0057$, classified as \textsc{Uniform} with
+membership $0.46$ against $0.23$ for \textsc{Near-Uniform}), a
+relative deviation of at most $2.2\%$ from uniform (cribriform,
+$+2.18\%$).
 \textbf{No single pattern dominates the KRAS prediction}: the model
 does not rely on identifying one ``KRAS pattern'' but aggregates
 across all six.
@@ -2592,8 +2504,8 @@ overlapping information.
 \small
 \caption[Top-5 pairwise interaction indices for KRAS and
 RBM10.]{Top-5 pairwise interaction indices for KRAS and RBM10
-extracted from a single trained FC-MIL instance (deterministic run,
-\texttt{seed=42}; the same run that supplies the per-slide
+extracted from a single trained FC-MIL instance (deterministic
+fixed-seed run; the same run that supplies the per-slide
 percentages in Section~\ref{sec:eval:interp:enrichment}).
 $I$ is a global fuzzy-measure parameter: positive values indicate
 synergy (co-presence of patterns $k$ and $l$ is encoded as more
@@ -2622,7 +2534,7 @@ KRAS & Micropapillary $\times$ Cribriform & $-0.025$ & Moderate Redundancy \\
 KRAS & Cribriform $\times$ Papillary & $-0.022$ & Moderate Redundancy \\
 KRAS & Cribriform $\times$ Acinar & $-0.019$ & Moderate Redundancy \\
 \hline
-RBM10 & Papillary $\times$ Lepidic & $+0.008$ & Negligible \\
+RBM10 & Papillary $\times$ Lepidic & $+0.008$ & Weak Synergy \\
 RBM10 & Cribriform $\times$ Solid & $-0.004$ & Negligible \\
 RBM10 & Cribriform $\times$ Lepidic & $+0.003$ & Negligible \\
 RBM10 & Micropapillary $\times$ Lepidic & $+0.003$ & Negligible \\
@@ -2639,13 +2551,13 @@ RBM10 & Micropapillary $\times$ Cribriform & $-0.003$ & Negligible \\
     slide TCGA-55-7815 (P(mut)~$= 0.965$, FC-MIL).
     The plotted Shapley values and interaction indices are
     \emph{global} parameters of the trained FC-MIL fuzzy measure
-    (single deterministic run, \texttt{seed=42}; identical for all
+    (single deterministic fixed-seed run; identical for all
     KRAS slides), not slide-specific quantities; their predictive
     impact on this slide is modulated by its actual lepidic, solid
     and acinar memberships.
-    \textbf{Left}: Singleton Shapley values (all near $1/6$, dashed
+    \textbf{Top}: Singleton Shapley values (all near $1/6$, dashed
     line); no single pattern dominates.
-    \textbf{Right}: Pairwise interaction indices; the
+    \textbf{Bottom}: Pairwise interaction indices; the
     lepidic$\times$solid synergy ($I = +0.032$) is the dominant
     signal, indicating that the model has learned the
     \emph{co-presence} of these minority patterns to be more
@@ -2659,9 +2571,10 @@ RBM10 & Micropapillary $\times$ Cribriform & $-0.003$ & Negligible \\
 \caption[Choquet Shapley analysis: RBM10 (TCGA-78-7148)]{%
     Choquet Shapley analysis for RBM10 on slide TCGA-78-7148
     (P(mut)~$= 0.017$, FC-MIL).
-    \textbf{Left}: Singleton values are essentially uniform (all
+    \textbf{Top}: Singleton values are essentially uniform (all
     within $0.001$ of $1/6$).
-    \textbf{Right}: Interaction indices are all near zero
+    \textbf{Bottom}: The five largest interaction indices
+    (Table~\ref{tab:choquet_interactions}) are all near zero
     (max $|I| = 0.008$), confirming that the model found no
     pattern-level signal or pattern interaction for
     RBM10~\cite{bechara2013rbm10}.}
@@ -2743,7 +2656,7 @@ For KRAS on slide TCGA-55-7815, the system produces:
 
 \begin{quote}
 \emph{``The Choquet Shapley profile for KRAS is classified as
-\textbf{Near-Uniform} (spread = 0.0057), meaning the fuzzy measure
+\textbf{Uniform} (spread = 0.0057), meaning the fuzzy measure
 assigns similar importance to all six patterns, the Choquet integral
 behaves approximately like a simple weighted average.
 However, the interaction indices reveal meaningful pairwise structure:
@@ -2768,8 +2681,9 @@ pattern-level signal:
 fuzzy measure assigns equal importance to all six patterns, the
 Choquet integral reduces to a simple average.
 All individual Shapley values are classified as \textbf{Average}
-(within $\pm$0.16\% of uniform $= 1/6$).
-The interaction indices are all classified as \textbf{Negligible}
+(within $\pm$0.26\% of uniform $= 1/6$).
+The interaction indices are all classified as \textbf{Negligible},
+except papillary$\times$lepidic, classified as \textbf{Weak}
 (max $|I| = 0.008$), confirming no synergistic or redundant pattern
 combinations were learned.
 This means the Choquet branch contributes a pattern-averaged signal,
@@ -2782,7 +2696,8 @@ molecular testing is essential.''}
 These LLM-generated explanations use the knowledge graph to anchor
 clinical statements (e.g., KRAS--IMA association, RBM10 function)
 in verified biomedical facts, and the fuzzy linguistic labels
-(``Near-Uniform,'' ``Moderate Synergy,'' ``Uniform,'' ``Negligible'')
+(``Uniform,'' ``Moderate Synergy,'' ``Average,'' ``Negligible,''
+``Weak'')
 are computed deterministically by the system and injected verbatim
 into the LLM prompt, preventing the model from inventing intensity
 characterisations (Section~\ref{sec:meth:interp:fuzzy_labels}).
@@ -2801,11 +2716,9 @@ gene.
 The active learning mechanism
 (Section~\ref{sec:meth:active_learning},
 implementation in Section~\ref{sec:impl:lchai:ui:viewer}) was
-implemented and demonstrated within LCHAI~v2.0: a pathologist draws
-a lasso around misclassified tiles, assigns the correct pattern from
-the 6-class ANORAK ontology, and triggers delta retraining of the
-classification head ($\sim$30~s on a single CPU core;
-Section~\ref{sec:impl:lchai:ui:viewer}).
+implemented and demonstrated within LCHAI~v2.0: a pathologist selects
+misclassified tiles, assigns the correct ANORAK pattern, and triggers
+delta retraining of the classification head (about 30~s on a CPU).
 The interface was available during the preliminary expert review of
 Section~\ref{sec:eval:pattern:confusion} but was used qualitatively
 rather than to drive a quantitative evaluation: a formal pre/post
@@ -2814,8 +2727,8 @@ corrections across multiple slides and multiple raters) was not
 conducted.
 The active learning feature is therefore presented as an implemented
 capability of the LCHAI system rather than as a quantitatively
-evaluated contribution; a formal multi-rater evaluation is the
-single highest-priority follow-up extension
+evaluated contribution; a formal multi-rater evaluation is a
+high-priority follow-up extension
 (Section~\ref{sec:disc:future:short}).
 
 \subsection{LCHAI System Demonstration}
@@ -2824,14 +2737,23 @@ single highest-priority follow-up extension
 LCHAI~v2.0 was demonstrated on representative TCGA-LUAD slides spanning
 all six target genes, using the deployed system accessible at
 \url{https://lchai.gptfy.biz} and on a local instance
-with identical model checkpoints
+loaded with the canonical benchmark checkpoints (the session used for the Chapter~\ref{book:lchai} screenshots may load a different checkpoint)
 (Section~\ref{sec:impl:repro:checkpoints}).
 The demonstration assessed whether the integrated system produces
 clinically plausible outputs across the full v2.0 pipeline: pattern
 overlay, mutation prediction with gene-dependent optimal method
 selection, attention heatmap, SHAP decomposition, Choquet Shapley
-values, LLM-generated explanations, and knowledge graph navigation
-(Figure~\ref{fig:eval_knowledge_graph}).
+values, LLM-generated explanations, and knowledge graph navigation.
+For case TCGA-55-7815 the knowledge graph view
+(Figure~\ref{fig:lchai_v2_graph}, Chapter~\ref{book:lchai}) links
+the case to its slide-level pattern percentages, the NSCLC
+diagnosis, and the gene calls with their mutation status: KRAS is
+flagged positive and linked to sotorasib and adagrasib, which are
+approved for the KRAS~G12C variant only; because the slide-level
+mutation label does not encode the KRAS subtype, these appear as
+candidate therapies pending molecular confirmation, while
+EGFR-targeted inhibitors are shown for reference under the negative
+EGFR call.
 
 The six representative slides processed through LCHAI~v2.0
 (Table~\ref{tab:enrichment_summary}) produced predictions consistent
@@ -2843,16 +2765,17 @@ Conclusive) was a false negative whose slide-level explanation
 surfaces the input-distribution mismatch; and
 STK11 (TCGA-49-AAR0: P(mut)~$= 0.046$),
 KEAP1 (TCGA-49-AAR9: P(mut)~$= 0.247$), and
-RBM10 (TCGA-78-7148: P(mut)~$= 0.017$) were correctly labelled
-as Inconclusive with low probabilities.
+RBM10 (TCGA-78-7148: P(mut)~$= 0.017$) were false negatives whose
+genes carry the Inconclusive label, so the system had already
+flagged them as unreliable.
 
 The Conclusive/Inconclusive labelling
 (Section~\ref{sec:eval:interp:enrichment},
 Hosmer--Lemeshow gate $\geq 0.70$ on cohort mean AUROC) correctly
 communicated the reliability of each prediction.
 The KEAP1 and RBM10 cases exposed the limits of the approach:
-their SHAP decompositions (40/60\%~pattern-dominated for KEAP1,
-79/21\%~embedding-dominated for RBM10;
+their SHAP decompositions (40/60\%, \emph{Pattern-Led}, for KEAP1;
+79/21\%, \emph{Embedding-Led}, for RBM10;
 Section~\ref{sec:eval:interp:enrichment}) and the per-slide
 ablation results (Table~\ref{tab:enrichment_summary}) quantitatively
 explain \emph{why} these genes are difficult.
@@ -2861,27 +2784,6 @@ The system demonstration establishes LCHAI~v2.0 as a functional
 clinical decision support prototype that integrates all three
 artefacts into a coherent workflow, fulfilling the DSR
 ``demonstration'' activity.
-
-\begin{figure}[!tbp]
-\centering
-\includegraphics[width=\textwidth]{chapters/figures/lchai_v2_graph_tab_55_7815.png}
-\caption[LCHAI~v2.0 knowledge graph for TCGA-55-7815]{%
-    LCHAI~v2.0 knowledge graph for case TCGA-55-7815, displayed in the
-    Graph tab. The hierarchical layout shows, from top to bottom: Case (blue),
-    Patterns with their slide percentages (orange), Diagnosis with
-    ontology links (green, NSCLC/MONDO), Genes with mutation status
-    [POS/NEG] (red) and Targeted treatments (purple).
-    KRAS [POS] links to sotorasib and adagrasib (FDA-approved for
-    the KRAS~G12C variant; the specific KRAS subtype of
-    TCGA-55-7815 is not encoded in the slide-level MAF label so
-    these are shown as candidate therapies pending molecular
-    confirmation);
-    EGFR [NEG] links to erlotinib, gefitinib, afatinib, and osimertinib
-    (EGFR-targeted TKIs, shown for reference despite the negative prediction).
-    Dashed edges indicate inferred relations from the DeepSearch pipeline.
-    The graph is exportable in OWL/RDF format (Section~\ref{sec:impl:ontology}).}
-\label{fig:eval_knowledge_graph}
-\end{figure}
 
 % ---------- chapter references (chapterbib) ----------
 \bibliographystyle{spbasic}

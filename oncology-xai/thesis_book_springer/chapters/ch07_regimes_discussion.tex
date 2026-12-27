@@ -10,32 +10,62 @@
 \section{Interpretation of Results}
 \label{sec:disc:interpretation}
 % ============================================================================
+\subsection{The Three Regimes}
+\label{sec:disc:interp:regimes}
+
+The per-gene and per-slide analyses of
+Chapters~\ref{book:mil} and~\ref{book:interpretability}
+(Findings~1 and~2, Sections~\ref{sec:eval:mutation:finding1}
+and~\ref{sec:eval:mutation:finding2}) place each of the six target
+genes in one of three structural regimes, which organise the
+discussion of this chapter
+(Table~\ref{tab:disc:regimes}).
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Assignment of the six target genes to the three regimes.
+Cohort AUROC values are 5-fold means from
+Table~\ref{tab:mutation_luad}; $\Delta_{\mathrm{pat}}$ is the
+per-slide PI-ABMIL ablation on the representative slide
+(Table~\ref{tab:enrichment_summary}).}
+\label{tab:disc:regimes}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{2.3cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}X@{}}
+\hline
+\textbf{Regime} & \textbf{Genes} & \textbf{Mechanism and evidence} \\
+\hline
+A: encoder saturation & TP53, EGFR &
+  The pretrained encoder already captures the signal; B2 is best
+  (0.718, 0.701) and the pattern channel adds nothing at the cohort
+  level. \\
+B: out-of-ontology signal & STK11, KEAP1, RBM10 &
+  No representation within the six-pattern vocabulary carries the
+  signal; three sub-mechanisms: label-space mismatch (STK11), no
+  morphological projection (KEAP1), collapse-to-prior (RBM10). \\
+C: cross-term in label space & KRAS &
+  The signal lives in the lepidic$\times$solid co-presence; FC-MIL
+  leads (0.609) and the per-slide ablation is positive
+  ($+7.6$\,pp). \\
+\hline
+\end{tabularx}
+\end{table}
+
 \subsection{On the Role of Domain Knowledge Under Data Scarcity}
 \label{sec:disc:interp:domain}
 
-The central hypothesis of this book
-(Section~\ref{sec:intro:hypothesis}) makes two conjoined claims:
-that \emph{structured} domain knowledge (expert-defined
-histological growth patterns encoded through fuzzy set
-theory) can be injected into a deep-learning mutation prediction
-pipeline to simultaneously (a)~achieve \emph{competitive}
-predictive performance under data scarcity ($<$\,700 public
-slides), and (b)~render the resulting predictions
-\emph{interpretable} through a multi-level, clinically verifiable
-inspection framework, and, through that framework,
-\emph{explainable} via knowledge-graph--grounded natural-language
-rationales, to a degree that no end-to-end black-box approach
-offers (Section~\ref{sec:bg:xai:definitions}).
-This subsection examines clause~(a); clause~(b) is the subject of
-the interpretability--performance trade-off in
+Clause~(a) of the central hypothesis
+(Section~\ref{sec:intro:hypothesis}) claims competitive
+predictive performance under data scarcity; clause~(b), the
+interpretability claim, is the subject of the
+interpretability--performance trade-off in
 Section~\ref{sec:disc:interp:tradeoff}.
 The empirical results support clause~(a) \emph{partially and
 mechanism-conditionally}, and the nature of that partial support
 is itself informative.
 
-At the cohort level, Pattern-Informed ABMIL matches the
-embedding-only ceiling baseline (B2) in mean AUROC (both
-0.658) but does not exceed it: the CTransPath encoder, pretrained
+At the cohort level, Pattern-Informed ABMIL is statistically
+indistinguishable from the embedding-only ceiling baseline (B2) in
+mean AUROC (0.657 vs.\ 0.658) but does not exceed it: the CTransPath encoder, pretrained
 on ${\sim}15$~million histopathology tiles, already encodes
 morphological information that largely subsumes the six-pattern
 ANORAK taxonomy under additive concatenation, so the explicit
@@ -91,10 +121,10 @@ settings with substantially fewer slides per gene ($N \ll 500$) or
 with weaker pretrained encoders is a plausible but \emph{untested}
 hypothesis: the dominant axis of variation in the per-slide
 ablation of this book is gene biology rather than sample size,
-so direct verification would require either a small institutional
-cohort or an encoder ablation that replaces CTransPath with a
-smaller in-domain model, both noted as future work
-(Section~\ref{sec:disc:future:medium}).
+so direct verification would require a training-set subsampling
+experiment combined with an encoder ablation that replaces
+CTransPath with a weaker model (Section~\ref{sec:disc:future:medium},
+``Data-scarcity learning curve'').
 
 
 \subsection{On the Interpretability--Performance Trade-Off}
@@ -112,12 +142,14 @@ Section~\ref{sec:eval:literature}.
 
 \textbf{This book charts an alternative course at zero net
 cohort-level cost.}
-PI-ABMIL ties the embedding-only ceiling B2 on cohort mean AUROC
-(Finding~3, Section~\ref{sec:eval:mutation:finding3}) and, within
+PI-ABMIL is statistically indistinguishable from the embedding-only
+ceiling B2 on cohort mean AUROC (0.657 vs.\ 0.658;
+Finding~1, Section~\ref{sec:eval:mutation:finding1}) and, within
 the public-data band, is at or above
 Saldanha~et~al.~\cite{saldanha2023npj} under matched TCGA
-cross-validation on five of six genes and statistically matches
-Tomita~et~al.~\cite{tomita2022tranon} on TP53 and EGFR
+cross-validation on five of six genes and at or above
+Tomita~et~al.~\cite{tomita2022tranon} on TP53 and EGFR (0.692 and
+0.681)
 (Section~\ref{sec:eval:literature}), so the addition of an
 inspectable pattern channel \emph{costs no AUROC} relative to
 public-data peers.
@@ -215,23 +247,13 @@ probability is low because the slide's morphology, and, by
 extension, its pretrained embedding, falls outside the region of
 feature space that the population-level training signal associates
 with the mutated class.
-The EGFR case TCGA-86-8280 (Section~\ref{sec:eval:interp:attention})
-is a clear example.
-At the population level EGFR is Conclusive (cohort 5-fold
-AUROC~$= 0.701$, B2 embeddings); the individual slide receives
-P(mut)~$= 0.076$ despite being 94.9\% micropapillary with very
-little of the canonical EGFR-associated patterns (lepidic 0.3\%,
-papillary 0.05\%), placing it in the left tail of the
-EGFR-mutant score distribution where atypical-morphology positives
-are expected to fall (Figure~\ref{fig:egfr_score_overlap}).
-The failure is therefore not that the model lacks the pattern
-channel (the prediction is from the embedding-only ceiling
-baseline B2, which does not use patterns at all) but that the
-slide's embedding lies in a region of feature space the
-EGFR-mutant cohort underpopulates: a statistically expected
-false negative that the per-slide pattern overlay then
-\emph{annotates} (94.9\% micropapillary, near-absent
-lepidic/papillary) without participating in the prediction.
+The representative EGFR case (Section~\ref{sec:eval:tcga:egfr})
+is a clear example: EGFR is Conclusive at the cohort level, yet
+the embedding-only B2 prediction for this 94.9\% micropapillary
+slide is P(mut)~$= 0.076$, in the left tail of the EGFR-mutant
+score distribution (Figure~\ref{fig:egfr_score_overlap}).
+The pattern overlay \emph{annotates} this statistically expected
+false negative without participating in the prediction.
 
 From a learning standpoint, the underlying issue is that the
 mapping from genotype to phenotype that the model is asked to
@@ -384,8 +406,8 @@ than as headroom that better optimisation could close.
 The four-mechanism taxonomy is rarely activated in isolation: every
 representative slide carries at least one co-mutation and four of
 six carry two or more, so the EGFR case above is simultaneously
-consistent with mechanism~(2) (atypical embedding fingerprint) and
-mechanism~(4) (co-mutation interference).
+consistent with mechanism~(1) (atypical or absent morphological
+footprint) and mechanism~(4) (co-mutation interference).
 This co-incidence is exactly what motivates the multi-task
 extension proposed in
 Section~\ref{sec:disc:future:medium}; we do not re-propose it
@@ -419,43 +441,32 @@ FuzzyArcLoss~V2 explicitly models this gradience at two levels.
 At the training level, the fuzzy membership function reduces the angular margin for samples at pattern boundaries, preventing the model from overfitting to the assigned discrete label.
 At the output level, the soft probability vector $\mathbf{p}_i \in \Delta^5$ preserves the inter-pattern uncertainty, which is then propagated to downstream models (ABMIL, Choquet).
 
-The Fuzzy Choquet integral extends this principle to the aggregation level: the 2-additive fuzzy measure models interactions between patterns that arise from the biological co-occurrence of growth patterns within a single tumour.
+The Choquet-type aggregator of FC-MIL extends this principle to the aggregation level: the 2-additive fuzzy measure models interactions between patterns that arise from the biological co-occurrence of growth patterns within a single tumour.
 For KRAS, the positive interaction index between lepidic and solid patterns ($I = +0.032$) suggests the model has learned that the co-presence of these minority patterns within a micropapillary-dominant slide is more predictive than either pattern alone, complementing the singleton Shapley contributions.
 Although the magnitude appears small, it should be read against the scale of the learned measure: the executed FC-MIL module is trained with the classification loss alone (no sparsity or monotonicity regulariser is active in the archived runs; Section~\ref{sec:meth:choquet:params}), and the pair masses that emerge are all small in absolute value ($|I| \leq 0.04$ against singleton masses of $\approx 0.54$), so the lepidic$\times$solid value is the largest of the fifteen rather than a large number in itself. The sign and the ranking of the pairs are what the interpretation relies on, and those are unaffected by the scale.
 Crucially, $I = +0.032$ does not translate to a 3.2 percentage-point change in $P(\text{mut})$: the interaction index modifies the fuzzy measure, which shapes the Choquet aggregation of pattern scores, which then passes through a classification head to produce the mutation probability.
 The relationship is indirect but mechanistically interpretable: higher measure for the lepidic$\cup$solid coalition means these patterns receive proportionally more influence when both are present on the slide.
 
 A fourth level of fuzzy logic extends this coherence to the
-\emph{interpretation} layer: trapezoidal membership functions classify
-numeric XAI outputs into linguistic labels such as ``Moderate Synergy''
-or ``Embedding-Led'' (Section~\ref{sec:meth:interp:fuzzy_labels}).
-These labels are injected verbatim into LLM prompts, creating a dual
-anti-hallucination mechanism: the KG constrains \emph{what} the LLM
-says, and the fuzzy labels constrain \emph{how} it says it.
+\emph{interpretation} layer: the fuzzy linguistic labels of
+Section~\ref{sec:meth:interp:fuzzy_labels}, injected verbatim into
+LLM prompts as a designed (not yet formally evaluated)
+anti-hallucination constraint.
 
 This coherent application of fuzzy logic across four levels of the
 pipeline, training (FuzzyArcLoss), representation (soft
-probabilities), aggregation (Choquet integral), and interpretation
+probabilities), aggregation (Choquet-type aggregator), and interpretation
 (fuzzy linguistic labels), positions fuzzy logic as a central rather
 than peripheral methodological element of the book.
 
 \paragraph{Generalisability: boundary-dependent benefit beyond LUAD.}
-The per-class evaluation (Section~\ref{sec:eval:pattern:perclass},
-Figure~\ref{fig:boundary_vs_size}) reveals that FuzzyArcLoss~V2's
-advantage is
-\emph{morphological-boundary-dependent, not
-class-size-dependent}, where ``boundary'' refers to the
-\emph{decision surface between two adjacent histological
-pattern classes}, parameterised by their inter-annotator
-agreement: V2 leads on cribriform ($+2.2$~pp over ArcFace) but
-not on micropapillary ($-1.1$~pp), despite both having identical
-class size ($55$ training tiles each).
-The differentiating factor is the \emph{morphological ambiguity of the
-class boundary}: cribriform--acinar is a gradual transition
-(inter-observer $\kappa \approx 0.38$~\cite{thunnissen2012reproducibility}),
-whereas micropapillary's floating cell clusters are visually
-distinctive.
-
+The minority-class benefit of FuzzyArcLoss~V2 appears at the
+ambiguous cribriform--acinar boundary and is independent of class
+size (RQ1, Section~\ref{sec:eval:rq1};
+Figure~\ref{fig:boundary_vs_size}): V2 leads on cribriform but not
+on micropapillary, which has the same number of training tiles and
+is well separated in embedding space despite low pathologist
+agreement.
 This principle is not specific to LUAD.
 Three other histopathology-style classification tasks share the
 same structure (an ordered class scale where one adjacent-class
@@ -475,11 +486,11 @@ the empirical anchor (LUAD cribriform vs acinar) and the three
 predicted cross-domain extensions in a single visual.
 The prediction in each case is the same as the LUAD anchor: V2
 improves on the \emph{gradual} boundary and provides no
-advantage, or a slight disadvantage, on the crisp one.
+advantage, or a slight disadvantage, on the well-separated one.
 Testing this hypothesis across cancer types is medium-term future
 work (Section~\ref{sec:disc:future:medium}).
-The implication for the broader field is that adaptive fuzzy
-margins are a general-purpose mechanism for classification tasks
+If confirmed, the implication for the broader field is that adaptive
+fuzzy margins are a general-purpose mechanism for classification tasks
 where inter-class boundaries are inherently gradual and
 inter-annotator agreement is low.
 
@@ -530,43 +541,47 @@ inter-annotator agreement is low.
 \label{sec:eval:rq1}
 
 \textbf{Answer: Yes, with caveats.}
-FuzzyArcLoss~V2 achieves the highest mean macro-F1 (92.31\%) across 15 runs,
-statistically significantly outperforming SphereFace ($p = 0.001$, $d = 1.00$, large effect).
-V2 also ranks first against ArcFace ($+0.14$\,pp) and Softmax CE
-($+0.78$\,pp; Table~\ref{tab:pattern_stats}) across all 15 runs, though
-these smaller differences do not reach $p < 0.05$ given the limited
-statistical power of 15 paired observations.
-The per-class analysis reveals that V2's advantage is
-\emph{boundary-dependent, not class-size-dependent} (\emph{class
-size} = number of training tiles per class): V2 leads on cribriform
-($+2.2$~pp over ArcFace; Table~\ref{tab:perclass_f1}), the minority class whose morphological
-boundary with acinar is genuinely ambiguous, but does not lead on
-micropapillary, an equally rare class (same $55$ training tiles)
-with a crisp visual boundary.
-This asymmetry confirms that the fuzzy membership modulation helps
-where morphological transitions are gradual (cribriform--acinar),
-not where they are sharp (micropapillary--others), consistent with
-V2's design principle.
-The pipeline fixes (4-channel mask, fp32, margin-free evaluation)
-established the correct experimental baseline (a gain of roughly
-18~pp for every loss, recorded in the development logs that preceded
-the archived run; Section~\ref{sec:uc:pipeline_fixes}),
-ensuring that the loss function deltas above reflect genuine
-algorithmic merit.
+FuzzyArcLoss~V2 achieves the highest mean macro-F1
+($92.31\% \pm 2.05$) across 15 runs, statistically significantly
+outperforming SphereFace ($90.03\%$; $p = 0.0011$, $d = 1.00$, large
+effect).
+V2 also leads ArcFace ($+0.14$\,pp), V3~SubCenters ($+0.52$\,pp) and
+Softmax CE ($+0.77$\,pp; Table~\ref{tab:pattern_stats}) in the mean,
+but these differences do not reach $p < 0.05$ given the limited
+statistical power of 15 paired observations, so V2 is statistically
+tied with ArcFace, Softmax CE and V3.
+The per-class analysis shows that the minority-class benefit appears
+at the ambiguous cribriform--acinar boundary and appears independent of
+class size (\emph{class size} = number of training tiles per class):
+V2 leads on cribriform ($+2.2$~pp over ArcFace;
+Table~\ref{tab:perclass_f1}) but not on micropapillary, a similarly
+rare class (46 versus 38 training tiles, so size is only approximately
+matched) that is well separated in
+embedding space despite low pathologist agreement.
+This asymmetry is consistent with V2's design principle: the fuzzy
+membership modulation helps where morphological transitions are
+gradual.
+The pipeline audit that preceded the benchmark
+(Section~\ref{sec:uc:pipeline_fixes}) is a historical record: its
+reported gain of roughly 18~pp per loss comes from unarchived
+development runs and the individual fixes are not additive, so the
+loss-function deltas above rest on the archived 15-run protocol
+alone.
 
-\textbf{Success criterion:} Met. V2 $\geq$ ArcFace mean F1 (met);
-$p < 0.05$ versus $\geq$1 baseline (met, against SphereFace).
+\textbf{Success criterion:} Met. V2 mean macro-F1 $\geq$ ArcFace
+(met, $+0.14$\,pp); paired $p < 0.05$ versus $\geq$1 of the four
+comparators (met, against SphereFace, $p = 0.0011$).
 
-\subsection{RQ2: Does Pattern Injection Improve Mutation Prediction?}
+\subsection{RQ2: Does Pattern Injection Improve or Preserve Mutation Prediction?}
 \label{sec:eval:rq2}
 
 \textbf{Two-part answer.}
 
 \textbf{(i)~Predictive performance: Not globally in terms of AUROC.}
 PI-ABMIL (PI) achieves a mean AUROC (5-fold stratified CV on the
-505-slide, one-slide-per-patient TCGA-LUAD benchmark cohort)
-identical to the embedding-only ABMIL (B2): $0.658$
-(Table~\ref{tab:mutation_luad}).
+505-slide, one-slide-per-patient TCGA-LUAD benchmark cohort) of
+$0.657$, statistically indistinguishable from the embedding-only
+ABMIL (B2, $0.658$; Table~\ref{tab:mutation_luad}).
 The two largest per-gene cohort-level deltas, STK11 ($+0.011$)
 and KEAP1 ($+0.013$; Table~\ref{tab:p_vs_b2}), fall below the
 $d \approx 1.2$ minimum detectable effect of a paired test with
@@ -580,7 +595,11 @@ embedding for these genes.
 For the remaining four genes, differences fall within fold variance.
 
 \textbf{(ii)~Ontology coverage: an empirical taxonomy.}
-The combined per-slide ablation
+Each of the six genes is assigned to one regime
+(Table~\ref{tab:disc:regimes}): Regime~A (encoder saturation) for
+TP53 and EGFR, Regime~C (cross-term in label space) for KRAS, and
+Regime~B (out-of-ontology signal) for STK11, KEAP1 and RBM10.
+For the Regime~B genes, the combined per-slide ablation
 (Section~\ref{sec:eval:interp:enrichment}) and case-study analyses
 (Section~\ref{sec:eval:interp:attention}) surface \emph{which mutations have no
 exploitable morphological footprint within the ANORAK 6-pattern
@@ -623,26 +642,31 @@ prediction can achieve on TCGA-LUAD, explains the gene-dependent
 optimal representation
 (Finding~2, Section~\ref{sec:eval:mutation:finding2}), and
 identifies the genes for which no architectural choice within the
-ANORAK simplex can recover a discriminative signal, joint
-multi-omics formulations are the natural next step
-(Section~\ref{sec:disc:future:medium}).
+ANORAK simplex can recover a discriminative signal; for these genes
+multi-modal formulations are the natural next step
+(Section~\ref{sec:disc:future:medium}, ``Multi-modal fusion for
+Regime~B genes'').
 
 \textbf{What pattern injection does deliver:} concatenation
 preserves global discriminative performance while enabling the
 multi-level interpretability framework (RQ4) and the per-slide
 ablation that produces the taxonomy above.
 
-\textbf{Success criterion:} Partially met (predictive lift) /
-Met (ontology mapping).
-PI-ABMIL $\geq$ B2 mean AUROC (met, tied at $0.658$);
-PI-ABMIL $>$ B2 for $\geq$2 genes
-(\textsl{partial}: STK11 $+0.011$ and KEAP1 $+0.013$ at the cohort
-mean, both below significance and contradicted by negative per-slide
-$\Delta_{\mathrm{pat}}$);
-clear overall AUROC improvement ($\times$);
-characterisation of which genes lack a morphological footprint
-within the ANORAK ontology (met, three-mechanism taxonomy
-in Figure~\ref{fig:signal_tree}).
+\textbf{Success criterion (RQ2(i)):} Partially met.
+PI-ABMIL cohort-mean AUROC not below B2 beyond fold variance (met:
+$0.657$ vs.\ $0.658$, statistically indistinguishable);
+PI-ABMIL $>$ B2 on $\geq$2 genes, each supported by a positive
+per-slide ablation (not met: the two genes with positive point
+estimates, STK11 $+0.011$ and KEAP1 $+0.013$, both have negative
+per-slide $\Delta_{\mathrm{pat}}$, $-5.5$\,pp and $-44.7$\,pp).
+The verdict is \emph{partial} because the non-inferiority clause
+holds while the per-gene improvement clause fails.
+
+\textbf{Success criterion (RQ2(ii)):} Met.
+Each gene is assigned to one regime with empirical evidence
+(cohort-mean AUROC across conditions, minimum detectable effect,
+per-slide ablation, Choquet-branch engagement;
+Table~\ref{tab:disc:regimes} and Figure~\ref{fig:signal_tree}).
 
 \subsection{RQ3: Can Choquet Aggregation Capture Inter-Pattern Interactions?}
 \label{sec:eval:rq3}
@@ -665,8 +689,9 @@ $I_{\mathrm{lep,sol}} = +0.032$ is a parameter of the FC-MIL fuzzy
 measure, learned from the whole training fold, and the slide-level
 Choquet control (capacities collapsing to additive, $|I_{jk}| \le
 0.010$, hybrid AUROC $0.576$ vs.\ $0.609$;
-Section~\ref{sec:eval:mutation:choquet_control}) shows that it is not an
-artefact of the aggregation layer; (ii)~the per-slide feature channel
+Section~\ref{sec:eval:mutation:choquet_control}) shows that a generic
+slide-level Choquet layer does not produce such an interaction on
+its own; (ii)~the per-slide feature channel
 ablation on TCGA-55-7815 ($\Delta_{\mathrm{pat}} = +7.6$\,pp;
 Level~5 in Section~\ref{sec:eval:rq4}) is computed with a different
 architecture (PI-ABMIL, linear concatenation, no Choquet branch)
@@ -693,20 +718,25 @@ confirming that KEAP1's lack of pattern specificity is a
 distributional rather than an interaction phenomenon.
 
 \textbf{Success criterion:} Met.
-FC-MIL $>$ B2 on $\geq$1 gene (met numerically, KRAS $+0.002$,
-RBM10 $+0.019$; Table~\ref{tab:mutation_luad}; neither difference
-is statistically significant under the fold-paired test,
-$p = 0.92$ and $p = 0.11$ respectively, so the criterion is met at
-the level of point estimates only);
-interpretable interactions
-(met, Tables~\ref{tab:choquet_shapley},~\ref{tab:choquet_interactions});
-overall mean AUROC of FC-MIL ($0.653$) is within fold variance of
-B2 ($0.658$): the $\Delta = -0.005$ gap is below the
-$d \approx 1.2$ minimum detectable effect with $K = 5$ folds
-(Section~\ref{sec:eval:limitations}), so FC-MIL is non-inferior to
-B2 at $\alpha = 0.05$.
+Interpretable pairwise Shapley interactions (met substantively:
+the KRAS lepidic$\times$solid index is the largest of the fifteen
+pairs, is stable across folds and is corroborated by the
+independent PI-ABMIL ablation;
+Tables~\ref{tab:choquet_shapley},~\ref{tab:choquet_interactions});
+FC-MIL leads (point estimate) on $\geq$1 gene assigned to
+Regime~C (met on KRAS, $+0.002$, below the $d \approx 1.2$
+minimum detectable effect; the RBM10 lead, $+0.019$, is
+embedding-driven and does not count toward the criterion);
+cohort-mean AUROC within fold variance of B2 (met: FC-MIL $0.653$
+vs.\ B2 $0.658$, $\Delta = -0.005$, below the minimum detectable
+effect with $K = 5$ folds; Section~\ref{sec:eval:limitations}).
+Unlike RQ2(i), whose per-gene clause requires a positive per-slide
+ablation and fails, the RQ3 per-gene clause requires only a
+point-estimate lead, which holds and is moreover corroborated by an
+independent mechanism (the interaction index and the TCGA-55-7815
+ablation), hence Met rather than Partially met.
 
-\subsection{RQ4: Does the Approach Provide Clinically Meaningful Explanations?}
+\subsection{RQ4: Does the Approach Provide Clinically Meaningful Interpretability?}
 \label{sec:eval:rq4}
  
 \textbf{Answer: Yes, with important caveats about pathologist validation.}
@@ -716,100 +746,54 @@ maps, pattern attribution overlays, SHAP decompositions, Choquet
 Shapley values, per-slide feature channel ablation comparisons,
 and fuzzy linguistic labels for all numeric XAI outputs, all
 grounded in trained model checkpoints.
-Each level is demonstrated on representative TCGA-LUAD slides:
-
-\textbf{Level~1 (Attention maps):}
-For TP53 (TCGA-99-8025, P(mut)~$= 0.951$), the model attends to
-texture-variant subregions within a 91.5\% micropapillary-classified
-slide, a falsifiable signal that a pathologist can verify.
-For EGFR (TCGA-86-8280, P(mut)~$= 0.076$, false negative), attention
-is distributed broadly with no focal concentration, consistent with
-the absence of EGFR-associated patterns.
-
-\textbf{Level~2 (Pattern overlay):}
-The tile-level pattern maps reveal gene-specific morphological context:
-KRAS (TCGA-55-7815, P(mut)~$= 0.965$ via FC-MIL) shows
-micropapillary-dominant tissue with acinar foci;
-STK11 (TCGA-49-AAR0, P(mut)~$= 0.046$) shows near-homogeneous
-micropapillary morphology (98.68\%).
-
-\textbf{Level~3 (SHAP decomposition):}
-DeepSHAP decomposes predictions into embedding versus pattern
-contributions.
-The pattern SHAP attribution varies across genes:
-KEAP1 (60\%), KRAS (44\%), TP53 (39\%), EGFR (24\%), RBM10 (21\%),
-and STK11 (10\%).
-
-\textbf{Level~4 (Choquet Shapley values and interaction indices):}
-The learned fuzzy measure of FC-MIL is reported in
-Tables~\ref{tab:choquet_shapley} and~\ref{tab:choquet_interactions}.
-For KRAS the singleton profile is near-uniform (spread $=0.0057$,
-$\textsc{Near-Uniform}$): no individual pattern dominates, in line
-with the IMA-not-in-ANORAK explanation
-(Section~\ref{sec:eval:interp:choquet}).
-The discriminative signal lives in the pairwise interactions: the
-lepidic$\times$solid synergy ($I = +0.032$, \textsc{Moderate
-Synergy}) is the largest of all $15$ KRAS pairs and matches the
-mixed-growth-pattern signature of KRAS-mutant tumours.
-For RBM10 the fuzzy measure is effectively flat at both the
-singleton ($\textsc{Uniform}$) and pair ($|I|<0.01$,
-$\textsc{Negligible}$) levels, transparently reporting the absence
-of pattern-level signal.
-
-\textbf{Level~5 (Per-slide feature channel ablation):}
-Comparing separately trained Combined, Embeddings-only, and
-Patterns-only models on the same tiles
-(Section~\ref{sec:meth:interp:ablation}) reveals whether patterns
-\emph{actually help or harm} each prediction.
-This level exposes a critical insight: \textbf{high SHAP pattern
-attribution does not imply positive contribution}.
-The full per-gene $\Delta_{\mathrm{pat}}$ values are reported in
-Table~\ref{tab:enrichment_summary}: KRAS is the only gene where
-patterns measurably improve prediction
-($+7.6$\,pp; Figure~\ref{fig:attn_kras_tp}); RBM10 is essentially
-zero ($+0.3$\,pp); EGFR is moot ($-0.5$\,pp); STK11
-($-5.5$\,pp), TP53 ($-16.1$\,pp; Figure~\ref{fig:attn_tp53_tp}) and
-KEAP1 ($-44.7$\,pp; Figure~\ref{fig:attn_keap1_tp}) are net
+All six levels are demonstrated on the six representative
+TCGA-LUAD slides in the case studies of
+Section~\ref{sec:eval:interp:attention} (attention maps, pattern
+overlays and SHAP decompositions), Section~\ref{sec:eval:interp:choquet}
+(Choquet Shapley values and interaction indices;
+Tables~\ref{tab:choquet_shapley} and~\ref{tab:choquet_interactions})
+and Section~\ref{sec:eval:interp:enrichment} (per-slide ablation;
+Table~\ref{tab:enrichment_summary}).
+Two results carry the answer.
+First, the per-slide PI-ABMIL ablation (Level~5) shows that
+\textbf{high SHAP pattern attribution does not imply positive
+contribution}: KRAS is the only gene where patterns measurably
+improve the representative prediction ($\Delta_{\mathrm{pat}} =
++7.6$\,pp), RBM10 is essentially zero ($+0.3$\,pp), EGFR is moot
+($-0.5$\,pp), and STK11 ($-5.5$\,pp), TP53 ($-16.1$\,pp) and KEAP1
+($-44.7$\,pp, despite a 60\% SHAP pattern share) are net
 destructive.
-The distinction between attribution (what the model looks at) and
-utility (what helps) is, to our knowledge, unique among published
-mutation prediction systems.
+Second, the FC-MIL measure is interpretable where pattern signal
+exists (KRAS lepidic$\times$solid, \textsc{Moderate Synergy}) and
+transparently flat where it does not (RBM10, \textsc{Uniform} /
+\textsc{Negligible}).
+Level~6 maps every Level~1--5 numeric output into a deterministic
+vocabulary of linguistic terms (Section~\ref{sec:meth:interp:fuzzy_labels},
+Figure~\ref{fig:fuzzy_mf_scales}) that is injected verbatim into the
+LLM prompt.
 
-\textbf{Level~6 (Fuzzy linguistic labels):}
-Each Level~1--5 numeric output (SHAP balance, Shapley spread,
-Shapley individual deviation, interaction magnitude, attention
-percentile) is mapped through trapezoidal membership functions
-(Section~\ref{sec:meth:interp:fuzzy_labels},
-Figure~\ref{fig:fuzzy_mf_scales}) into calibrated linguistic terms
-(\textsc{Embedding-Led}, \textsc{Near-Uniform},
-\textsc{Moderate Synergy}, \ldots) that are displayed in the
-interface and injected verbatim into LLM prompts, preventing the
-model from inventing intensity characterisations
-(Section~\ref{sec:eval:interp:choquet} reports the LCHAI clinical
-quotes for KRAS and RBM10 produced by this mechanism).
-
-\textbf{Caveat:} The preliminary expert review by a board-certified
-pathologist from SOLCA Guayaquil
-(Section~\ref{sec:eval:pattern:confusion}) revealed domain shift
-between training and inference cohorts, particularly on the
-micropapillary--acinar boundary; a formal multi-rater concordance
-study remains the highest-priority extension of this work
-(see Section~\ref{sec:eval:active_learning}).
+\textbf{Caveat:} The preliminary single-pathologist review
+(Section~\ref{sec:eval:pattern:confusion}) revealed domain shift on
+the micropapillary--acinar boundary; a formal multi-rater study is
+future work (Sections~\ref{sec:eval:lim:data}
+and~\ref{sec:disc:future:short}).
 
 \textbf{Success criterion:} Met.
-Six-level interpretability demonstrated on representative TCGA
-slides (met); gene-specific attention enrichment patterns
-documented (met); Choquet Shapley values align with
-literature where ablation confirms pattern utility (met,
-KRAS); per-slide ablation reveals attribution vs.\ utility
-dissociation (met); preliminary pathologist review
-conducted (met).
+Six layers instrumented end-to-end (met; demonstrated on the six
+representative slides);
+LLM intensity terms drawn by construction from the deterministic
+fuzzy-label vocabulary (met; no hallucination audit: the Level-6
+terms are injected verbatim into the prompt, but whether every
+generated rationale uses only those terms has not been audited, and
+the faithfulness audit is listed as future work in
+Section~\ref{sec:disc:future:medium}).
  
-\subsection{RQ5: Does Domain Knowledge Provide Greater Benefit Under Data
-Scarcity?}
+\subsection{RQ5: Is Domain Knowledge Competitive at Matched Public-Data Scale?}
 \label{sec:eval:rq5}
 
-\textbf{Answer: Partially.}
+\textbf{Answer: Competitive at matched public-data scale, yes; a
+greater relative benefit under scarcity than under abundance remains
+untested.}
 The pattern-informed methods achieve AUROCs competitive with studies at
 comparable data scale: under TCGA cross-validation, Saldanha et al.\
 report 0.663 for TP53 and 0.599 for EGFR against 0.716--0.718 and
@@ -833,42 +817,26 @@ correlates (KRAS) or none (RBM10).
 However, the pattern-informed approach does not close the gap to large-scale
 proprietary studies (DeepGEM: 0.82--0.96), confirming that domain knowledge
 complements but does not replace data scale.
+Whether the benefit of the pattern prior grows as data shrink, the
+comparative part of RQ5, would require a learning-curve experiment
+that this book did not run (Section~\ref{sec:disc:future:medium},
+``Data-scarcity learning curve'').
 
-The AUPRC analysis (Figure~\ref{fig:auprc_by_gene}) confirms that
-genes with low mutation prevalence are disproportionately affected by
-data scarcity. For RBM10 (6.9\% prevalence in the 505-slide
-benchmark cohort) the best mean AUROC is
-0.661 (FC-MIL) but the corresponding mean AUPRC is only $\approx$0.18;
-for STK11 (13.3\%) the best mean AUROC is 0.695 (PI-ABMIL) with mean
-AUPRC $\approx$0.31. All AUROC values are 5-fold CV column-maxima of
-Table~\ref{tab:mutation_luad}.
-Even EGFR, labelled \emph{Conclusive} with mean AUROC~0.701, drops to
-mean AUPRC~$\approx$0.36 at 14.7\% prevalence
-(Table~\ref{tab:mutation_prevalence}).
-The gap is prevalence-driven: TP53 (50.3\%) shows a modest gap
-(mean AUROC~0.718, mean AUPRC~$\approx$0.70), while RBM10 (6.9\%)
-shows the largest (mean AUROC--AUPRC gap $\approx$0.48).
-
-Crucially, this gap does \emph{not} invalidate the method comparisons
-presented as Findings~1--6 in Section~\ref{sec:eval:mutation}: all
-six experimental conditions share the same class prevalence for
-each gene, so the prevalence-driven AUPRC penalty applies equally
-to all methods.
-The relative ranking between conditions (the basis for the gene-dependent
-findings) is preserved under AUPRC.
-What the gap does reveal is that AUROC, while appropriate for method
-comparison, can overstate clinical readiness, particularly for
-low-prevalence genes where even a model with good ranking ability would
-produce unacceptable false positive rates at any fixed threshold.
-This reinforces the need for larger cohorts, or targeted oversampling
-strategies, for low-prevalence genes, and suggests that the
-Conclusive/Inconclusive criterion should incorporate AUPRC alongside
-AUROC (Section~\ref{sec:disc:lim:method}).
+The AUPRC analysis (Figure~\ref{fig:auprc_by_gene}) adds that genes
+with low mutation prevalence are disproportionately affected by data
+scarcity (RBM10: best mean AUROC 0.661, mean AUPRC $\approx$0.18).
+Because prevalence is constant across conditions, the method
+comparisons are unaffected; the clinical-readiness implication is
+discussed in Section~\ref{sec:eval:lim:design}.
 
 \textbf{Success criterion:} Met.
-At or above Saldanha et al.\ (2023) under the matched TCGA
-cross-validation protocol on five of six genes, and statistically
-comparable with Tomita et al.\ (2022) on TP53 and EGFR.
+Mean AUROC at or above Saldanha et al.\ (2023, TCGA cross-validation)
+and Tomita et al.\ (2022) on TP53 and EGFR (met: 0.716--0.718 and 0.694--0.701
+against 0.663 and 0.599 for Saldanha and 0.692 and 0.681 for Tomita's
+subtype-distribution model; under the matched TCGA protocol the
+results are also at or above Saldanha on five of six genes).
+The criterion establishes competitiveness only; greater benefit
+under scarcity is untested.
 
 \subsection{RQ6: Can the Pipeline Produce Ontology-Grounded Case Explanations?}
 \label{sec:eval:rq6}
@@ -878,33 +846,33 @@ comparable with Tomita et al.\ (2022) on TP53 and EGFR.
 The three-tier knowledge graph (curated $+$ dynamic case filter $+$
 DeepSearch) was executed for case TCGA-55-7815 (micropapillary~79.44\%,
 acinar~17.14\%).
-The dynamic case graph contained 22 nodes and 31 edges (curated +
-discovered; Figure~\ref{fig:eval_knowledge_graph}), assembled from
+The canonical dynamic case graph contained 22 nodes and 31 edges
+(curated + discovered; Section~\ref{sec:impl:ontology:case_graph},
+rendered in Figure~\ref{fig:lchai_v2_graph} of
+Chapter~\ref{book:lchai}), assembled from
 the curated knowledge base to retain only KRAS- and TP53-associated
 entities and their treatments (sotorasib and adagrasib for the
-KRAS~G12C variant~\cite{skoulidis2021codebreak}), including
-EGFR-targeted therapies for reference despite the negative EGFR
-prediction.
-All edges carry \texttt{provenance} attributes distinguishing
+KRAS~G12C variant~\cite{skoulidis2021codebreak}); EGFR is shown as
+negative, with the EGFR tyrosine-kinase inhibitors displayed for
+reference only.
+All edges carry provenance attributes distinguishing
 asserted (curated from WHO/OncoKB/FDA) from inferred (morphology--%
 molecular correlations) relations.
 The LLM explanation agent produced a clinician-readable summary
 consistent with the case's predicted mutation profile, without using
 prohibited diagnostic language.
  
-\textbf{RQ6 success criterion met:} A dynamic case-specific knowledge
-graph with typed entities and provenance categories was demonstrated
-for case TCGA-55-7815 (Figure~\ref{fig:eval_knowledge_graph}).
- 
 \textbf{Success criterion:} Met.
-Executed case graph with typed nodes/edges and provenance distinctions
-demonstrated (met).
+Case-specific knowledge graph with typed entities and provenance
+demonstrated (met, case TCGA-55-7815;
+Figure~\ref{fig:lchai_v2_graph}).
  
  
-\subsection{RQ7: Does the DeepSearch Pipeline Produce Validated Relations?}
+\subsection{RQ7: Does the DeepSearch Pipeline Produce Candidate Relations with Provenance?}
 \label{sec:eval:rq7}
  
-\textbf{Answer: Yes: 50 discovered relations produced in the executed run.}
+\textbf{Answer: Yes: 50 candidate relations produced in the executed
+run, pending formal expert validation.}
 
 The DeepSearch batch pipeline was executed against PubMed, Semantic
 Scholar, and arXiv using the 12 curated LUAD-specific queries listed
@@ -913,10 +881,10 @@ The executed run produced 50 discovered relations across the three
 literature sources (per-source counts not formally tabulated here, since the run is
 reported as a proof-of-concept rather than as a coverage
 assessment), including:
-(solid~pattern, \texttt{associatedWithMutation}, KRAS)
+(solid~pattern, associated with mutation, KRAS)
 (triangulated independently from PubMed, Semantic Scholar, and arXiv),
-(osimertinib, \texttt{resistantTo}, EGFR-mutant NSCLC),
-and (RET~gene~fusion, \texttt{biomarkerFor}, NSCLC).
+(osimertinib, resistant to, EGFR-mutant NSCLC),
+and (RET~gene~fusion, biomarker for, NSCLC).
 Each relation carries a provenance link to the source paper
 (Figure~\ref{fig:deepsearch_ui}) and is automatically incorporated
 into the case knowledge graph on the next rebuild as a versioned
@@ -927,10 +895,6 @@ epidemiological evidence rejected the association
 by the administrator while the audit record was preserved; this is
 the explicit false-positive handling pathway of the system rather
 than a measured false-positive rate.
-
-\textbf{RQ7 success criterion met:} 50 discovered relations with
-provenance pointers were produced by the batch run
-(Figure~\ref{fig:deepsearch_ui}).
 
 \textbf{Limitations of current KG evaluation:}
 No formal gold standard evaluation of the knowledge graph has been
@@ -943,7 +907,10 @@ Formal KG evaluation is listed as a future work priority
  
 \textbf{Success criterion:} Met, as defined in
 Chapter~\ref{book:introduction}: $\geq$1 candidate relation with PMID
-provenance and NCIt/MONDO type-constraint validation (met, 50 relations).
+provenance and NCIt/MONDO type-constraint validation (met: all 50
+candidates passed the type-constraint check, and the PubMed-sourced
+ones, such as the solid-pattern--KRAS triple, carry a PMID; the
+others point to their Semantic Scholar or arXiv source).
 Formal expert or gold-standard KG evaluation was deferred to future work
 by the criterion itself and remains open (Section~\ref{sec:disc:future:medium}).
  
@@ -953,65 +920,62 @@ by the criterion itself and remains open (Section~\ref{sec:disc:future:medium}).
 \subsection{Evaluation of the Central Hypothesis}
 \label{sec:eval:hypothesis}
 
-The central hypothesis (Section~\ref{sec:intro:hypothesis}) states
-that fuzzy-encoded domain knowledge can simultaneously achieve
-(a)~competitive predictive performance under data scarcity, and
-(b)~multi-level clinically verifiable interpretability, together
-with a knowledge-graph--grounded natural-language explanation
-layer built on top of it
-(Section~\ref{sec:bg:xai:definitions}).
+The central hypothesis (Section~\ref{sec:intro:hypothesis}) has two
+clauses: (a)~competitive predictive performance under data
+scarcity, and (b)~interpretability through a multi-level inspection
+framework, with a knowledge-graph--grounded explanation layer built
+on top of it.
 
-\textbf{Part~(a): Competitive performance: Supported.}
-PI-ABMIL matches the embedding-only ceiling baseline at the global
-mean (RQ2); FC-MIL leads on KRAS and RBM10 with the gene-dependent
-mechanisms documented in RQ3.
-Both results are competitive with similarly-scaled published studies
-(Saldanha~et~al.\ $0.663$ and Tomita~et~al.\ $0.692$--$0.713$ for
-TP53; RQ5).
+\textbf{Part~(a): Competitive performance: supported gene- and
+aggregator-conditionally.}
+PI-ABMIL is statistically indistinguishable from the embedding-only
+ceiling baseline at the global mean (RQ2(i)); FC-MIL leads on KRAS
+and RBM10 with the gene-dependent mechanisms documented in RQ3; both
+are at or above the closest public-data peers (RQ5).
 
-\textbf{Part~(b): Multi-level interpretability: Fully supported
-(explainability layer instrumented but not formally evaluated).}
+\textbf{Part~(b): Interpretability supported; explainability
+instrumented but not evaluated.}
 The six-level interpretability framework is demonstrated on the
-representative TCGA-LUAD slides as enumerated in RQ4 (Levels~1--6).
-To our knowledge, no published mutation prediction system combines
-all six levels.
-The fuzzy linguistic labels (Level~6) prevent LLM hallucination of
-intensity terms, and PubMed citations from the knowledge graph
-ground clinical associations (RQ7).
+representative TCGA-LUAD slides (RQ4); to our knowledge, no
+published mutation prediction system combines all six levels.
+The explanation layer (fuzzy-label injection and knowledge-graph
+grounding; RQ6, RQ7) is implemented as designed, but its
+faithfulness and correctness have not been formally evaluated.
 
-\textbf{Overall verdict: The hypothesis is partially supported.}
-Pattern knowledge benefits the gene with a constructive
-inter-pattern interaction: KRAS, where FC-MIL captures the
-lepidic$\times$solid IMA proxy
-(RQ3, Section~\ref{sec:eval:rq3}); for TP53 and EGFR, where the
-CTransPath embeddings already saturate the morphological signal,
-pattern injection is neutral and adds no marginal benefit.
-For STK11 and KEAP1 the per-slide ablation
-(Table~\ref{tab:enrichment_summary}) reports active harm
-($\Delta_{\mathrm{pat}} = -5.5$\,pp and $-44.7$\,pp respectively);
-for RBM10 the same panel reports a cleanest-null profile
-($\Delta_{\mathrm{pat}} = +0.3$\,pp with all three ablation variants
-collapsing near the prior; Figure~\ref{fig:rbm10_cleanest_null}).
-The case-study and Choquet analyses jointly diagnose three distinct
-sub-mechanisms within Regime~B, label-space mismatch (STK11),
-no morphological projection / biochemical (KEAP1), and
-collapse-to-prior at low prevalence
-(RBM10, $n = 35$ mutated slides of 505),
-formalised as the ontology-coverage taxonomy of
-RQ2(ii)~(Figure~\ref{fig:signal_tree}).
-RBM10 also serves as a negative control: FC-MIL leads its method
-comparison without learning any pattern interaction
-(Section~\ref{sec:eval:interp:choquet}).
-This gene-dependent nuance, together with the explicit
-characterisation of which mutations have no exploitable
-morphological footprint, both itself a novel analytical finding
-(Finding~2 in Section~\ref{sec:eval:mutation:finding2};
-RQ2(ii)), refines rather than refutes the hypothesis: domain
-knowledge is most valuable precisely where pretrained embeddings
-are least informative, the six-level interpretability framework
-makes this distinction transparent, and the cases where no
-representation works at all are now mapped rather than absorbed
-into noise.
+\textbf{Overall verdict: The hypothesis is partially supported},
+in three specific senses:
+\begin{itemize}
+    \item \textbf{Gene-conditional.}
+    The mechanism-backed pattern-prior gain over a strong
+    pretrained encoder appears only on KRAS (Regime~C), where the
+    FC-MIL measure recovers the lepidic$\times$solid synergy that
+    proxies the missing invasive-mucinous class.
+    On TP53 and EGFR the encoder already saturates the
+    morphological signal (Regime~A): pattern injection is neutral
+    at the cohort level and harmful on the representative TP53
+    slide ($-16.1$\,pp).
+    On STK11, KEAP1 and RBM10 the discriminative signal lies
+    outside the six-pattern simplex (Regime~B), with the three
+    sub-mechanisms of RQ2(ii) (Figure~\ref{fig:signal_tree});
+    RBM10 is also the architectural negative control of FC-MIL.
+    \item \textbf{Aggregator-conditional.}
+    Even on KRAS the cohort-level lead requires FC-MIL:
+    concatenation (PI-ABMIL) stays below B2 at the cohort mean
+    ($0.590$ vs.\ $0.607$) because it cannot represent the
+    inter-pattern conjunction, and the pattern-only stream (B3)
+    underperforms without the embedding pathway.
+    The per-slide PI-ABMIL ablation on TCGA-55-7815
+    ($+7.6$\,pp) and the FC-MIL interaction index
+    ($I_{\mathrm{lep,sol}} = +0.032$) are two independent,
+    convergent readouts (Section~\ref{sec:eval:rq3}).
+    \item \textbf{Interpretability-only on clause~(b).}
+    The explainability half of clause~(b) is instrumented but not
+    evaluated.
+\end{itemize}
+The gene-by-gene map, including the genes for which no
+representation works at all (Finding~2,
+Section~\ref{sec:eval:mutation:finding2}; RQ2(ii)), refines rather
+than refutes the hypothesis.
 
 %% FROM THESIS Section 6.5: Limitations of the Evaluation
 % ============================================================================
@@ -1023,18 +987,16 @@ The empirical results reported in
 Sections~\ref{sec:eval:pattern}--\ref{sec:eval:lchai} are bounded
 by two classes of evaluation-design properties that are documented
 here so that the comparisons with the published literature
-(Section~\ref{sec:eval:literature}), the synthesis answering the
-research questions (Section~\ref{sec:eval:rq}), and the
-interpretation in Sections~\ref{sec:disc:interpretation}--\ref{sec:eval:rq} can be read with the
-appropriate caveats.
+(Section~\ref{sec:eval:literature}), the interpretation
+(Section~\ref{sec:disc:interpretation}) and the synthesis answering
+the research questions (Section~\ref{sec:eval:rq}) can be read with
+the appropriate caveats.
 Section~\ref{sec:eval:lim:data} discusses limitations that follow
 from the cohort and the labelling protocol; %
 Section~\ref{sec:eval:lim:design} discusses limitations of the
 metrics and the calibration protocol.
-Implementation-time limitations (residual GPU non-determinism,
-encoder choice) are documented separately in
-Section~\ref{sec:impl:repro:limitations} of
-Appendix~\ref{app:reproducibility}.
+Section~\ref{sec:disc:limitations} indexes the remaining
+limitations of the work.
 
 \subsection{Data and Cohort Limitations}
 \label{sec:eval:lim:data}
@@ -1061,6 +1023,11 @@ the slides of 13 patients absent from both lung mutation files, whose
 With 505 slides (404 training / 101 test per fold), the fold-to-fold
 variance in AUROC is substantial (std~$=0.02$--$0.10$), reducing the
 statistical power to detect small differences between conditions.
+With $K = 5$ paired folds, a two-sided paired $t$-test at
+$\alpha = 0.05$ is significant only for
+$|d_z| \geq t_{0.975,4}/\sqrt{5} \approx 1.24$; this minimum
+detectable effect ($d \approx 1.2$) is the bound used throughout
+Findings~1--6 and Section~\ref{sec:eval:rq}.
 Several comparisons that appear directionally meaningful
 (e.g., PI-ABMIL vs B2 on STK11: $+0.011$) do not reach statistical
 significance.
@@ -1083,11 +1050,12 @@ cohort here is TCGA-LUAD (US), which also mixes FFPE diagnostic
 slides with frozen-section tissue slides
 (Section~\ref{sec:uc:tcga}), so a domain shift between training
 and inference is expected.
-The aggregate AUROC results for mutation prediction are unchanged
-by this shift because they depend on the 512-dimensional
-CTransPath embeddings rather than on the discrete pattern argmax,
-but the clinical interpretability of pattern attributions and
-Choquet--Shapley values should be read with this caveat.
+The embedding-only B2 results do not depend on the pattern
+classifier, but the conditions that consume pattern probabilities
+(B1, B3, PI-ABMIL, the one-hot ablation and FC-MIL) inherit this
+shift, whose effect on AUROC has not been measured; the clinical
+interpretability of pattern attributions and Choquet--Shapley values
+should be read with the same caveat.
 
 \textbf{Preliminary pathologist validation and absence of spatial
 mutation ground truth.}
@@ -1104,7 +1072,8 @@ This is preliminary by design; the interpretability claims for
 mutation prediction (Section~\ref{sec:eval:interpretability})
 ultimately rest on alignment with published clinicopathological
 associations rather than on a formal multi-rater concordance study,
-and a 2--3 pathologist reader study remains as future work.
+and a 2--3 pathologist reader study remains as future work
+(Section~\ref{sec:disc:future:short}).
 Independently of pathologist agreement, the MAF mutation labels
 are \emph{patient-level} binary indicators derived from bulk DNA
 sequencing (Section~\ref{sec:uc:tcga:maf}); they do not localise
@@ -1114,7 +1083,8 @@ ABMIL attention maps therefore represent the model's
 confirmed spatial correspondence.
 Emerging spatial transcriptomics platforms (e.g., Visium, MERFISH)
 could in principle deliver tile-level mutation ground truth, but
-such data is not yet available at the TCGA-LUAD scale.
+such data is not yet available at the TCGA-LUAD scale
+(long-term item in Section~\ref{sec:disc:future:long}).
 
 \subsection{Evaluation-Design Limitations: Metric and Calibration}
 \label{sec:eval:lim:design}
@@ -1140,8 +1110,8 @@ consistent; the comparison against B1 (XGBoost, fit once on the
 training fold and evaluated once) is tilted in favour of the MIL
 conditions, and the absolute values should not be compared with
 studies that select on an inner validation set without that caveat.
-Re-running the benchmark with an inner validation split is the
-first step of any follow-up work.
+An inner-validation re-run is planned as short-term work
+(Section~\ref{sec:disc:future:short}).
 
 \textbf{AUROC measures ranking, not deployment readiness, and
 calibration is not characterised here.}
@@ -1210,12 +1180,12 @@ improvement (Section~\ref{sec:disc:future:short}).
 
 %% FROM THESIS Section 7.3: Limitations of the Thesis
 % ============================================================================
-\section{Limitations of This Work}
+\section{Further Limitations and the Representational Ceiling}
 \label{sec:disc:limitations}
 % ============================================================================
 
 The limitations that bound the empirical claims of this book
-fall into four classes; each is documented in detail in the
+fall into five classes; each is documented in detail in the
 chapter where it was \emph{established}, so this section serves
 primarily as a single-stop index pointing the reader to those
 discussions, and reserves a full treatment only for the one
@@ -1230,23 +1200,26 @@ therefore belongs in the discussion chapter:
         Section~\ref{sec:impl:repro:limitations} of
         Appendix~\ref{app:reproducibility}, alongside the engineering
         decisions that produced them.
-    \item \textbf{Evaluation-design limitations} (single-cohort
-    TCGA-LUAD, benchmark sample size $N=505$, epoch selection on
-    the test fold, ANORAK-to-TCGA domain shift,
-    preliminary single-pathologist validation, absence of spatial
-    mutation ground truth, AUROC-vs-AUPRC ranking-bound limitation
-    in the low-prevalence setting, uncalibrated probability
-    outputs) are documented in
-    Section~\ref{sec:eval:limitations} above; the per-class minority-class
-    fragility (cribriform vs.\ micropapillary) is documented
-    inline at Section~\ref{sec:eval:pattern:perclass}.
+    \item \textbf{Evaluation-design limitations} (cohort, metric
+    and calibration) are documented in
+    Section~\ref{sec:eval:limitations} above; the per-class
+    minority-class fragility (high per-class standard deviations
+    for cribriform and micropapillary) is documented inline at
+    Section~\ref{sec:eval:pattern:perclass}.
+    \item \textbf{Explanation-layer limitations}: the
+    natural-language rationales and the knowledge graph have not
+    been formally evaluated (no faithfulness audit, no
+    gold-standard triple set, no reader study;
+    Sections~\ref{sec:bg:xai:definitions} and~\ref{sec:eval:rq7});
+    the corresponding evaluations are listed in
+    Section~\ref{sec:disc:future:medium}.
     \item \textbf{Methodological scope decisions}, no per-slide
     model arbitration (the system selects the best model per
     gene rather than per slide; the rationale is formalised in
-    Section~\ref{sec:meth:interp:gene_vs_slide_selection}) and
+    Section~\ref{sec:meth:interp:gene_vs_slide_selection} of
+    Chapter~\ref{book:interpretability}) and
     independent per-gene prediction without multi-task
-    learning, are formalised in
-    Chapter~\ref{book:mil}; their architectural relaxations
+    learning (Chapter~\ref{book:mil}); their architectural relaxations
     (a learnable mixture-of-experts gate; a shared-encoder
     multi-task model with inter-gene Choquet aggregation) are
     developed in
@@ -1258,8 +1231,8 @@ The remaining limitation (a representational ceiling that follows
 from the choice of \emph{label space} rather than from cohort,
 metrics, or training) is the only one that directly \emph{shapes}
 the analytical conclusions of this chapter, specifically the
-RQ2(ii) ``no morphological projection'' mechanism of
-Section~\ref{sec:disc:genotype_phenotype} and the boundary on
+RQ2(ii) label-space-mismatch mechanism (Section~\ref{sec:eval:rq2})
+and the boundary on
 where any pattern representation can recover signal at all.
 It is therefore developed in full below.
 

@@ -14,14 +14,25 @@
 All experiments were conducted on a single workstation equipped with the following hardware:
 
 \begin{itemize}
-    \item \textbf{GPU:} 6$\times$ NVIDIA H100 80\,GB HBM3 (all six used in parallel for embedding extraction; a single GPU per run
-for model training, see below).
+    \item \textbf{GPU:} 6$\times$ NVIDIA H100 80\,GB HBM3 (usage modes below).
     \item \textbf{CPU:} AMD EPYC 9654 96-core processor.
     \item \textbf{RAM:} 1.5\,TB DDR5.
     \item \textbf{Storage:} 30\,TB NVMe SSD array for WSI storage and tile caching.
 \end{itemize}
 
-The H100 GPUs were used in two modes: (1)~all six GPUs simultaneously for the embedding extraction pipeline (Section~\ref{sec:impl:embedding_extraction}), which is I/O- and compute-intensive, and (2)~single-GPU training for the ABMIL and Choquet models, which are memory-light but require many sequential training runs (5 folds $\times$ 6 conditions $\times$ 6 genes = 180 training runs).
+The H100 GPUs were used in three modes:
+(1)~all six GPUs simultaneously for the embedding extraction pipeline
+(Section~\ref{sec:impl:embedding_extraction}), which is I/O- and
+compute-intensive;
+(2)~data-parallel training of the pattern classifier, in which each
+run is replicated across all six GPUs (the log of the 18-loss
+screening reports ``6 x NVIDIA H100 80GB HBM3'' and ``Using 6 GPUs
+with DataParallel'' for every run, and the K-fold log reports the same
+six visible GPUs); and
+(3)~single-GPU training for the MIL models, which are memory-light
+but require many runs (6 conditions $\times$ 6 genes $\times$ 5 folds
+= 180 trainings, of which 150 are GPU MIL runs and 30 are XGBoost
+fits), executed as concurrent single-GPU runs on five H100s.
 
 \subsection{Software Stack}
 \label{sec:impl:software}
@@ -72,8 +83,8 @@ The implementation is structured into four logical modules:
     \item \textbf{Embedding extraction pipeline.}
     Batch extraction of 512-dimensional CTransPath embeddings and
     6-dimensional pattern probability vectors for all 687 inventory
-    slides (float32, 38.6\,GB), distributed across six H100 GPUs via
-    data-parallel inference.
+    slides (float32, $\approx$35--39\,GB), distributed across six H100
+    GPUs via data-parallel inference.
 
     \item \textbf{Mutation prediction benchmark.}
     The six-condition, six-gene, five-fold cross-validation benchmark
@@ -109,33 +120,36 @@ for all figures in this book.
 % ============================================================================
 
 Several measures were taken to ensure the reproducibility of the results, within the inherent limitations of GPU non-determinism.
-The consolidated Reproducibility Statement (code and checkpoint repository, public data sources, hardware, run times and random seeds) is given in Appendix~\ref{app:reproducibility}.
+A short summary (repository, data sources, run times and seeds) is given in Section~\ref{sec:repro:statement}.
 
 \subsection{Determinism and Seeds}
 \label{sec:impl:repro:seeds}
 
 Random seeds are fixed at the beginning of each experiment for
-Python's \texttt{random} module, NumPy, and PyTorch
-(\texttt{torch.manual\_seed}, \texttt{torch.cuda.manual\_seed\_all}).
-The training scripts also request
-\texttt{torch.\allowbreak backends.\allowbreak cudnn.\allowbreak deterministic}\,=\,\texttt{True},
-\texttt{torch.\allowbreak backends.\allowbreak cudnn.\allowbreak benchmark}\,=\,\texttt{False}, and
-\texttt{torch.\allowbreak use\_deterministic\_\allowbreak algorithms(True)}
-(wrapped in a \texttt{try/except} because not every operation exposes
-a deterministic kernel and silent fallback is preferable to a runtime
-crash).
-Full bit-exact determinism is nevertheless not achievable on the
-6-GPU data-parallel configuration used for training, and three
-concrete sources of residual non-determinism remain:
+Python's random-number generator, NumPy and PyTorch (CPU and all
+GPUs).
+The 15-run pattern-classifier protocol uses seeds 42, 123 and 2026
+(one per repetition of the 5-fold split); the mutation-prediction
+benchmark uses seed 42 for the stratified fold assignment and weight
+initialisation.
+The K-fold pattern-classifier script additionally enables
+deterministic cuDNN kernels, disables the cuDNN autotuner, sets the
+cuBLAS workspace configuration and requests PyTorch's deterministic
+algorithms (with a silent fallback where an operation has no
+deterministic kernel); the single-run screening, the Optuna search and
+the mutation benchmark fix the seeds only.
+Full bit-exact determinism is nevertheless not achieved, either for
+the data-parallel pattern-classifier runs or for the single-GPU MIL
+runs, and three concrete sources of residual non-determinism remain:
 \begin{itemize}
   \item \textbf{cuDNN autotuner.}
-        Even with \texttt{benchmark = False}, the cuDNN library can
+        Even with the autotuner disabled, the cuDNN library can
         select different convolution kernels at warm-up across
         runs depending on workspace allocator state, producing tiny
         differences in convolutional outputs.
   \item \textbf{CUDA atomic primitives.}
         Several PyTorch CUDA kernels (most importantly
-        \texttt{atomicAdd} in convolutional and attention-pooling
+        atomic additions in convolutional and attention-pooling
         backward passes, and scatter-add reductions) do not enforce
         a fixed reduction order across thread blocks, so
         floating-point summation produces minute run-to-run
@@ -143,8 +157,8 @@ concrete sources of residual non-determinism remain:
   \item \textbf{Kornia GPU-side augmentations.}
         Kornia's augmentation pipeline samples on the GPU
         random-number stream and is not guaranteed to follow the
-        host (\texttt{torch.manual\_seed}) seed exactly, especially
-        when augmentations are launched on multiple devices.
+        host seed exactly, especially when augmentations run on
+        several data-parallel replicas.
 \end{itemize}
 
 \textbf{Empirical magnitude of the residual non-determinism.}
@@ -156,24 +170,26 @@ The 15-run evaluation protocol of
 Section~\ref{sec:eval:pattern:kfold} (5-fold $\times$ 3 seeds) was
 specifically designed to average over this variance for the pattern
 classifier; the mutation-prediction benchmark, however, uses a single
-seed per fold and therefore inherits the full $\pm 0.8$\,pp envelope
-on top of the cross-fold variance reported in
-Chapter~\ref{book:mil}.
+seed per fold, so its run-to-run variance is not averaged out (its
+magnitude on AUROC was not measured) and adds to the cross-fold
+variance reported in Chapter~\ref{book:mil}.
 
 \textbf{Why strict determinism was not enforced.}
-Forcing strict bit-exact determinism would require setting
-\texttt{CUBLAS\_WORKSPACE\_CONFIG} together with substituting every
-non-deterministic operation for a deterministic equivalent, at a
-documented throughput cost (PyTorch reports up to
-$\sim$10\% slowdown for some operations).
+Strict bit-exact determinism would additionally require replacing
+every remaining non-deterministic operation with a deterministic
+equivalent in all scripts, at a documented throughput cost (PyTorch
+reports up to $\sim$10\% slowdown for some operations).
 This cost was not paid here in order to keep the 15-run
 pattern-classifier benchmark and the 6-gene mutation-prediction grid
-tractable on the available compute budget; the empirical $\pm 0.8$\,pp
-envelope is small relative to the inter-method differences reported in
-Chapter~\ref{book:fuzzyarcloss} (typically $2.6$--$4.9$\,pp; see also
-Section~\ref{sec:meth:pattern:pipeline_audit}), so the trade-off is
-documented as a deliberate engineering choice rather than as an
-unmodelled error source.
+tractable on the available compute budget.
+The empirical $\pm 0.8$\,pp envelope is small relative to the gaps that
+excluded losses from the K-fold protocol in
+Chapter~\ref{book:fuzzyarcloss} ($2.6$--$4.9$\,pp; see also
+Section~\ref{sec:meth:pattern:pipeline_audit}), but comparable to the
+differences among the five K-fold methods, which is why the 15-run
+protocol and paired tests are used for that comparison; the trade-off
+is therefore documented as a deliberate engineering choice rather than
+as an unmodelled error source.
 
 \subsection{Checkpoint Management}
 \label{sec:impl:repro:checkpoints}
@@ -197,7 +213,7 @@ An important distinction is that the metric used for
 metric used for \emph{cross-method comparison in evaluation}
 (macro-F1).
 This is not a contradiction but a deliberate design choice motivated
-by the class-imbalanced Zenodo--ANORAK dataset (55--145 tiles per
+by the class-imbalanced ANORAK dataset (38--166 training tiles per
 class; Table~\ref{tab:dataset_config_anorak}).
 
 AvgPR, defined as
@@ -245,24 +261,19 @@ Section~\ref{sec:eval:interpretability}.
 \subsection{Logging and Output Archival}
 \label{sec:impl:repro:logging}
 
-All training runs produce:
-\begin{itemize}
-    \item A text log file with epoch-level metrics.
-    \item A CSV file with per-fold predictions and ground truth labels
-    for post-hoc analysis.
-    \item A JSON summary with final metrics, training configuration,
-    and wall-clock time.
-\end{itemize}
-
-The complete output of the benchmark run (180 model trainings) is archived and can be re-analysed without re-training.
+All training runs produce a text log with epoch-level metrics and a
+JSON summary of per-fold metrics and training configuration.
+Per-slide probabilities are not written by the archived benchmark
+script; they can be regenerated from the 150 deposited checkpoints
+without re-training.
 
 \subsection{Data Availability}
 \label{sec:impl:repro:data}
 
 All data used in this book are publicly available:
 \begin{itemize}
-    \item \textbf{Zenodo pattern dataset:} Available at \url{https://zenodo.org} under the original annotation project.
-    \item \textbf{TCGA-LUAD slides:} Available at \url{https://portal.gdc.cancer.gov} without controlled-access restriction.
+    \item \textbf{Zenodo--ANORAK pattern dataset:} Available at \url{https://zenodo.org/records/10016027}.
+    \item \textbf{TCGA slides:} TCGA-LUAD and TCGA-LUSC diagnostic slides (687-slide inventory; the mutation benchmark is restricted to 505 TCGA-LUAD patients), available at \url{https://portal.gdc.cancer.gov} without controlled-access restriction.
     \item \textbf{TCGA-LUAD MAF files:} Open-access Masked Somatic Mutation files from the GDC.
     \item \textbf{CTransPath pretrained weights:} Available from the original publication repository.
 \end{itemize}
@@ -282,8 +293,9 @@ The second concerns the choice of feature encoder.
 The 512-dimensional embeddings used downstream are not the raw
 CTransPath features: CTransPath's native output is
 768-dimensional~\cite{wang2022ctranspath}, and the pattern
-classifier's projection head reduces this to 512 (a single linear
-layer of $768 \times 512 + 512 = 393{,}728$ parameters,
+classifier's projection head reduces this to 512 (a linear layer
+of $768 \times 512 + 512 = 393{,}728$ parameters followed by layer
+normalisation, $394{,}752$ in total,
 Section~\ref{sec:impl:pattern}).
 Going to a higher embedding dimension is not, on its own, an
 obvious improvement: with $N=505$ benchmark slides the data-scarcity setting
@@ -307,85 +319,68 @@ Section~\ref{sec:disc:future:short}.
 
 %% FROM THESIS appendix/appB_reproducibility.tex
 \section{Reproducibility Statement}
+\label{sec:repro:statement}
 
-
-All experiments reported in this book are fully reproducible.  Source code, trained model checkpoints, and configuration files are available at the following repository:
-
-\begin{center}
-\url{https://github.com/slima2/lchai}
-\end{center}
-
-The TCGA--LUAD whole-slide images and Masked Somatic Mutation MAF files are publicly available through the NCI Genomic Data Commons portal (\url{https://portal.gdc.cancer.gov}).  The Zenodo--Anorak histopathological pattern annotations used for training the pattern classifier are available at \url{https://zenodo.org/records/10016027}.
-
-Hardware configuration: 6$\times$ NVIDIA H100 80\,GB GPUs, CUDA~12.x,
-PyTorch~2.x.
+All experiments can be re-run from the released code, checkpoints and
+public data; results are reproducible up to the residual GPU
+non-determinism of Section~\ref{sec:impl:repro:seeds}.
+Code, checkpoints, logs and figure generators are in the repository
+of Section~\ref{sec:impl:code_org}, and the data sources are listed in
+Section~\ref{sec:impl:repro:data}.
+Seeds and determinism settings are given in
+Section~\ref{sec:impl:repro:seeds}, and the hardware in
+Section~\ref{sec:impl:hardware} (software: CUDA~12.x, PyTorch~2.x).
 Approximate wall-clock times on this hardware:
 \begin{itemize}
-    \item Pattern classifier training (18 single-run screens plus
-    5 losses $\times$ 15 K-fold runs): $\sim$11~hours.
+    \item Pattern classifier, 15-run K-fold protocol (5 losses
+    $\times$ 15 runs = 75 trainings, data-parallel on six GPUs):
+    11.3~hours as logged; the 18 single-run screens and the Optuna
+    search come on top of this.
     \item CTransPath embedding extraction (687 inventory slides, $\sim$17M tiles):
     $\sim$3--4~hours on 6~GPUs in data-parallel mode.
     \item Mutation prediction benchmark (6 genes $\times$ 6 conditions
-    $\times$ 5 folds = 180 model trainings): $\sim$18.5~hours on
+    $\times$ 5 folds = 180 trainings): $\sim$18.5~hours on
     5~GPUs (one gene per GPU; TP53 and RBM10 shared a GPU).
 \end{itemize}
-
-Random seeds (42, 123, 456) are fixed for data splits (stratified
-$K$-fold) and weight initialisation.
-Non-determinism from CUDA atomics and cuDNN autotuner is acknowledged;
-the use of 15~runs (5~folds $\times$ 3~seeds) for pattern
-classification and 5-fold cross-validation for mutation prediction
-provides robust performance estimates despite this source of variance.
 
 %% FROM THESIS appendix/appC_hyperparameters.tex
 \section{Hyperparameter Configurations}
 
-
-\section{Location of the Hyperparameter Tables}
-
-
 The complete hyperparameter configurations for all models are provided
 in the implementation sections of Chapters~\ref{book:fuzzyarcloss}
-and~\ref{book:mil}:
+and~\ref{book:mil}; this section only points to them, to avoid
+duplicating values that could drift:
 
 \begin{itemize}
     \item \textbf{FuzzyArcLoss~V2 pattern classifier:}
-    Training configuration including Optuna-optimised scale ($s = 46.1$),
-    margin ($m = 0.518$), and threshold ($\tau = 0.448$) is described in
-    Section~\ref{sec:impl:pattern} with the full parameter list in the
-    accompanying text.
+    Section~\ref{sec:impl:pattern}, including the Optuna-optimised
+    loss parameters ($s = 46.1$, $m = 0.518$, $\tau = 0.448$).
+    The executed training configuration is: batch size~8, backbone
+    learning rate $8.43 \times 10^{-5}$, head learning rate
+    $7.02\times$ the backbone rate, 6 warm-up epochs, two frozen
+    backbone stages, stain augmentation, and 120 epochs.
 
     \item \textbf{ABMIL mutation prediction benchmark:}
     Table~\ref{tab:hyper_abmil2} in
-    Section~\ref{sec:impl:mutation:training} lists all hyperparameters
-    including the AdamW learning rate ($10^{-4}$, weight decay
-    $10^{-5}$, cosine annealing over 50 epochs), test-fold epoch
-    selection (patience = 15), class-weighted BCE, gradient clipping
-    (5.0), and maximum tiles per slide (4{,}096).
+    Section~\ref{sec:impl:mutation:training}.
 
     \item \textbf{XGBoost baseline (B1):}
     Table~\ref{tab:hyper_xgboost2} in
-    Section~\ref{sec:impl:mutation:xgboost} lists
-    \texttt{n\_estimators=300}, \texttt{max\_depth=4},
-    \texttt{learning\_rate=0.05}.
+    Section~\ref{sec:impl:mutation:xgboost}.
 
     \item \textbf{Fuzzy Choquet MIL:}
     Table~\ref{tab:hyper_choquet2} in
-    Section~\ref{sec:impl:choquet} lists the 21-parameter
-    configuration (6 singleton + 15 pairwise M\"obius masses, from
-    which Shapley values and interaction indices are derived) and the
-    regularisers that were specified but not active in the executed run.
+    Section~\ref{sec:impl:choquet}, including the regularisers that
+    were specified but not active in the executed run.
 \end{itemize}
-
-This appendix is intentionally kept as a cross-reference to avoid
-duplication with Chapters~\ref{book:fuzzyarcloss} and~\ref{book:mil}.
 
 
 \section{Parameter Count Derivations}
 
 
 The $\sim$200{,}000 and $\sim$266{,}000 parameter counts cited
-throughout the book are derived below.
+throughout the book are derived below
+(Tables~\ref{tab:params_abmil_detail} and~\ref{tab:params_choquet_detail}).
 All layers use the PyTorch convention:
 a fully connected layer from dimension $d_{\text{in}}$ to
 $d_{\text{out}}$ has $d_{\text{in}} \times d_{\text{out}} + d_{\text{out}}$
@@ -425,7 +420,7 @@ Linear($256 \to 1$) & $256 + 1$ & 257 \\
 For other conditions the encoder input dimension changes:
 B2 ($\text{input\_dim} = 512$): 198{,}017 params;
 B3 ($\text{input\_dim} = 6$): 68{,}481 params;
-A ($\text{input\_dim} = 518$): identical to P.
+A ($\text{input\_dim} = 518$): identical to PI-ABMIL.
 
 \subsection{Fuzzy Choquet MIL: Condition FC (embed\_dim = 512, n\_patterns = 6)}
 
@@ -441,8 +436,8 @@ $\sim$266{,}000 parameters.}
 \textbf{Component} & \textbf{Computation} & \textbf{Params} \\
 \hline
 \multicolumn{3}{l}{\textit{Fuzzy Measure (interpretable: 42 params)}} \\
-Shapley values $\boldsymbol{\psi}$ & $6$ & 6 \\
-Interaction matrix $\mathbf{v}_2$ & $6 \times 6$ & 36 \\
+Singleton M\"obius logits $\mathbf{v}$ & $6$ & 6 \\
+Pairwise masses ($6 \times 6$ storage) & $6 \times 6$ & 36 \\
 \hline
 \multicolumn{3}{l}{\textit{Embedding Pathway (shared with ABMIL)}} \\
 Encoder: Linear($512 \to 256$) & $512 \times 256 + 256$ & 131{,}328 \\
@@ -473,8 +468,8 @@ the \emph{only} component that provides intrinsic interpretability
 The remaining $\sim$265{,}858 parameters constitute the embedding
 encoder, gated attention, and merge projection, shared architectural
 components that are opaque, as in standard ABMIL.
-The merge projection layer ($262 \to 256$, contributing 67{,}840
-parameters) accounts for the $\sim$33\% size increase of FC over
+The merge projection ($262 \to 256$ linear layer plus LayerNorm,
+67{,}840 parameters) accounts for the $\sim$33\% size increase of FC over
 ABMIL; it is necessary to fuse the 6-d Choquet output with the
 256-d attention-aggregated embedding before classification.
 

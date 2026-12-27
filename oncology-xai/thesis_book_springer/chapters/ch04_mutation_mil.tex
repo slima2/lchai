@@ -52,12 +52,7 @@ In the proposed pattern-informed ABMIL, $\mathbf{h}_i$ is the concatenation of t
 \label{sec:bg:clam}
 
 Clustering-Constrained Attention MIL (CLAM)~\cite{lu2021data} extends ABMIL with a gated attention mechanism and an instance-level clustering objective.
-The gated attention replaces the $\tanh$ activation with a sigmoid-gated element-wise product:
-\begin{equation}
-\label{eq:gated_attention}
-a_i = \frac{\exp\left(\mathbf{w}^\top \left(\tanh(\mathbf{V} \mathbf{h}_i) \odot \sigma(\mathbf{U} \mathbf{h}_i)\right)\right)}{\sum_{j} \exp\left(\mathbf{w}^\top \left(\tanh(\mathbf{V} \mathbf{h}_j) \odot \sigma(\mathbf{U} \mathbf{h}_j)\right)\right)},
-\end{equation}
-where $\mathbf{U} \in \mathbb{R}^{L \times d}$ provides the gating signal and $\odot$ denotes element-wise multiplication.
+The gated attention multiplies the $\tanh$ branch of Equation~\ref{eq:abmil_attention} element-wise by a sigmoid gate $\sigma(\mathbf{U}\mathbf{h}_i)$, $\mathbf{U} \in \mathbb{R}^{L \times d}$ (the executed form is Equation~\ref{eq:gated_attn} in Section~\ref{sec:meth:mutation:abmil}).
 The gating mechanism allows the network to suppress irrelevant instances more aggressively, which is beneficial when only a small fraction of tiles carry the mutation-relevant signal.
 This book adopts the gated attention formulation from CLAM for the ABMIL attention mechanism in Artefacts~2 and~3 (Sections~\ref{sec:meth:mutation_prediction}--\ref{sec:impl:choquet}), but does not use CLAM's instance-level clustering objective.
 
@@ -124,54 +119,21 @@ In this book, a 2-additive fuzzy measure is used, parameterised by the singleton
 g(A) = \sum_{i \in A} m_i + \sum_{\{i,j\} \subseteq A} I_{ij},
 \end{equation}
 which requires only $n + \binom{n}{2}$ parameters.
-For $n = 6$ histological pattern classes, this yields 21 semantically interpretable parameters, a tractable number even for the limited training set of 404 slides per fold.
-Note that the full Fuzzy Choquet MIL model has $\sim$266{,}000 trainable parameters (shared ABMIL encoder + Choquet branch); the ``21 parameters'' refer exclusively to the interpretable fuzzy measure component, not to the model as a whole.
+For $n = 6$ histological pattern classes, this yields 21 semantically interpretable parameters, a tractable number even for the limited training set of 404 slides per fold; they are a small part of the full FC-MIL model (Section~\ref{sec:meth:choquet:params}).
 
 \textbf{Interpretability advantage:} The Shapley values~\cite{shapley1953value} $\phi_i = m_i + \tfrac{1}{2}\sum_{j \neq i} I_{ij}$, derived from these parameters, quantify the marginal contribution of each pattern to the fuzzy measure, while the interaction indices $I_{ij}$~\cite{grabisch2009aggregation} reveal whether co-occurrence of two patterns is synergistic (e.g., solid + micropapillary predicting TP53 more than either alone) or redundant.
 These quantities are extractable without post-hoc explanation methods, providing built-in interpretability.
+For a normalised measure ($g(N) = 1$) the Shapley values sum to~1, and a near-uniform profile ($\phi_i \approx 1/n$) with small interactions means that the Choquet integral behaves almost like a weighted average~\cite{grabisch2000choquet}.
+Neither $\phi_i$ nor $I_{ij}$ is in the units of the mutation probability; their relation to $P(\text{mut})$ is stated in Section~\ref{sec:meth:choquet:training}.
 
-\textbf{Important: relationship to $P(\text{mut})$.}
-The Shapley values are \emph{weights} in $[0,1]$ that sum to~1; they are \emph{not} in the same units as the mutation probability $P(\text{mut})$ and do not directly add to or subtract from it.
-They shape \emph{how} pattern scores are aggregated by the Choquet integral; the aggregated output then feeds through a classification head to produce $P(\text{mut})$.
-When all Shapley values are near-uniform ($\phi_i \approx 1/n$), the fuzzy measure is approximately additive and the Choquet integral reduces to a simple weighted average~\cite{grabisch2000choquet}, meaning no single pattern is more important than any other in the aggregation.
-The interaction indices are typically small ($|I_{ij}| \leq 0.04$ on the trained models) and modify the measure at the pair level; they represent second-order adjustments to the aggregation, not direct changes to $P(\text{mut})$.
-A near-uniform measure with small interactions therefore indicates that the Choquet integral behaves almost like a standard average, and the predictive signal is driven by the overall pattern composition rather than by learned pattern preferences.
-
-\subsection{Implementation: The FuzzyMeasure Module}
-\label{sec:bg:choquet:implementation}
-
-In the implemented \texttt{FuzzyMeasure} module, the singleton M\"obius masses are stored as an unconstrained parameter vector $\mathbf{v} \in \mathbb{R}^K$ and passed through a sigmoid to produce non-negative densities $m_k = \sigma(v_k)$.
-The pairwise masses, which for a 2-additive measure coincide with the interaction indices $I_{jk}$, are stored as the upper-triangular entries of a $K \times K$ matrix $\mathbf{v}_2$, initialised at zero (an additive prior).
-The fuzzy measure of a subset $S$ (represented as a binary or soft membership mask) is then computed as:
-\begin{equation}
-\label{eq:fuzzy_measure_impl}
-g(S) = \sigma\!\left(\sum_{k \in S} \sigma(v_k) + \sum_{\{j,k\} \subseteq S} v_{2,jk}\right).
-\end{equation}
-The outer sigmoid bounds $g(S) \in (0, 1)$; the Shapley values $\phi_k = m_k + \tfrac{1}{2}\sum_{j \neq k} I_{jk}$ are derived from the masses after training (Section~\ref{sec:impl:choquet:measure}).
-This parameterisation is fully differentiable, enabling end-to-end training with backpropagation.
-
-\textbf{Where this appears in the book:}
-The \texttt{FuzzyMeasure} module is formally specified as part of
-Artefact~3 in Section~\ref{sec:meth:choquet_mil}, implemented in
-Section~\ref{sec:impl:choquet}, and evaluated in
-Chapter~\ref{book:interpretability}
-(Section~\ref{sec:eval:interp:choquet}).
-In the LCHAI~v2.0 clinical prototype, the learned Shapley values and
-interaction indices are displayed in the Analysis tab as an
-interactive visualisation (``Choquet Shapley Values'' panel) for all
-six genes.
-For KRAS and RBM10, where FC-MIL is the primary prediction method,
-the panel is labelled ``primary method''; for the remaining genes
-(TP53, EGFR, STK11, KEAP1), the panel is labelled ``complementary
-analysis,'' enabling a clinician to inspect pattern-level importance
-even when ABMIL or PI-ABMIL is the selected predictor.
+The way the measure is specified, implemented and evaluated is given in Sections~\ref{sec:meth:choquet_mil}, \ref{sec:impl:choquet} and~\ref{sec:eval:interp:choquet}; its display in the LCHAI~v2.0 prototype is described in Section~\ref{sec:impl:lchai:ui:analysis}.
 
 
 \subsection{Application to MIL Aggregation}
 \label{sec:bg:choquet:mil}
 
 In the proposed Fuzzy Choquet MIL architecture, the attention-weighted sum in Equation~\ref{eq:abmil_aggregation} is complemented by a Choquet integral over the tile-level pattern membership vectors.
-For each slide and each pattern, the tiles ranked by that pattern's membership are aggregated with the learned 2-additive fuzzy measure, producing a slide-level pattern representation that captures both individual pattern contributions and their interactions.
+For each slide and each pattern, the tiles ranked by that pattern's membership are aggregated by a Choquet-type operator built on the learned 2-additive fuzzy measure (Section~\ref{sec:impl:choquet:module}), producing a slide-level pattern representation that reflects both individual pattern contributions and their pairwise interactions.
 This representation is concatenated with the attention-pooled embedding and passed to a linear classifier for mutation prediction.
 
 The Choquet aggregation is conceptually distinct from the standard ABMIL attention: while ABMIL learns which \emph{tiles} are important (spatial attention), the Choquet integral learns which \emph{patterns and pattern combinations} are important (semantic attention).
@@ -198,7 +160,7 @@ Discrete Choquet integral &
   Inference engine (hidden) \\
 2-additive fuzzy measure &
   Sec.~\ref{sec:bg:choquet:secondorder} (Eq.~\ref{eq:2additive}) &
-  \texttt{FuzzyMeasure} module &
+  Sec.~\ref{sec:meth:choquet_mil}, Sec.~\ref{sec:impl:choquet:measure} &
   Inference engine (hidden) \\
 Shapley values $\phi_k$ &
   Sec.~\ref{sec:bg:choquet:secondorder} &
@@ -245,7 +207,7 @@ This section surveys the literature on predicting somatic mutations from H\&E-st
 \label{sec:bg:related:e2e}
 
 Coudray~et~al.~\cite{coudray2018classification} pioneered H\&E-based mutation prediction by training an Inception-v3 network on TCGA LUAD tiles with direct mutation labels.
-For six genes with mutation prevalence above 10\%, they achieved per-slide AUCs of 0.733 (\textit{KRAS}) to 0.856 (\textit{STK11}) on a single held-out test set of 62 slides, with \textit{TP53} at 0.760 and \textit{EGFR} at 0.826; \textit{KEAP1} (0.675) fell below their predictability cut-off.
+For six genes they called predictable, per-slide AUCs ranged from 0.733 (\textit{KRAS}) to 0.856 (\textit{STK11}) on a single held-out test set of 62 slides (per-gene values in Table~\ref{tab:literature_comparison}).
 The study established the feasibility of the approach but relied on a single test split without cross-validation, producing potentially optimistic estimates.
 
 Schaumberg~et~al.~\cite{schaumberg2018deep} demonstrated that deep learning is viable even with as few as 20 positive cases, predicting \textit{SPOP} mutation in prostate cancer with AUROC = 0.74 from 177 patients.
@@ -265,8 +227,8 @@ These studies demonstrate that massive scale drives performance, but their datas
 \subsection{MIL-Based Approaches with Pretrained Encoders}
 \label{sec:bg:related:mil}
 
-Saldanha~et~al.~\cite{saldanha2023npj} used RetCCL embeddings (2048-d) with attention MIL, training on TCGA LUAD (566 patients) and validating externally on CPTAC (110 patients). Their main text highlights EGFR (external AUROC $0.76 \pm 0.03$); their Supplementary Data~1 gives, for the six genes targeted here, TCGA cross-validation AUROCs of 0.66 (TP53), 0.60 (EGFR), 0.48 (KRAS), 0.65 (STK11), 0.65 (KEAP1) and 0.38 (RBM10), and external AUROCs of 0.68, 0.76, 0.54, 0.72, 0.46 and 0.51.
-Tomita~et~al.~\cite{tomita2022tranon} used 747 slides from 232 Dartmouth-Hitchcock Medical Center (DHMC) patients (external validation on 111 CPTAC-3 cases) and compared fine-tuned CNNs with a logistic regression on the slide-level LUAD subtype distribution; the subtype-distribution model reached TP53 0.692 and EGFR 0.681 on the internal test set (the CNN: 0.713 and 0.799), while KRAS and STK11 stayed at chance.
+Saldanha~et~al.~\cite{saldanha2023npj} used RetCCL embeddings (2048-d) with attention MIL, training on TCGA LUAD (566 patients) and validating externally on CPTAC (110 patients). Their main text highlights EGFR (external AUROC $0.76 \pm 0.03$); their Supplementary Data~1 reports both TCGA cross-validation and external AUROCs for all six genes targeted here (Table~\ref{tab:literature_comparison}).
+Tomita~et~al.~\cite{tomita2022tranon} used 747 slides from 232 Dartmouth-Hitchcock Medical Center (DHMC) patients (external validation on 111 CPTAC-3 cases) and compared fine-tuned CNNs with a logistic regression on the slide-level LUAD subtype distribution; the subtype-distribution model was informative for TP53 and EGFR, while KRAS and STK11 stayed at chance (Table~\ref{tab:literature_comparison}).
 Notably, Tomita's use of subtype distributions as predictive features is conceptually related to the pattern-informed approach proposed in this book, though without the fuzzy-theoretic formulation.
 
 The GAMIL framework~\cite{gamil2025diagpath} used DINO self-supervised features with a two-stage MIL network on 2,221 LUAD slides to predict mutations in nine genes, validating externally on CAMS (256 slides) and TCGA (541 slides).
@@ -278,7 +240,7 @@ Hong~et~al.~\cite{hong2022stk11biomedinf} specifically targeted \textit{STK11} p
 
 A systematic review of the mutation prediction literature reveals a consistent trade-off: methods that achieve high AUROCs (DeepGEM, EAGLE, GigaPath) operate as opaque end-to-end systems, while interpretable approaches (XGBoost on pattern features, rule-based systems) typically achieve lower discriminative performance.
 No prior work explicitly injects validated histological pattern knowledge (particularly through fuzzy membership representations) into the MIL aggregation for mutation prediction.
-Closing this gap is one of the contributions of the present book (Artefacts~2 and~3, PI-ABMIL and FC-MIL); the others (summarised in Table~\ref{tab:dsr_mapping}) are the per-sample fuzzy margin loss (Artefact~1, FuzzyArcLoss~V2), the empirical three-mechanism taxonomy of H\&E--mutation signal location, the ontology-grounded explanation layer (NCIt+MONDO with PMID provenance), and the LCHAI~v2.0 clinical prototype that integrates them.
+Closing this gap is one of the contributions of the present book (Artefacts~2 and~3, PI-ABMIL and FC-MIL); the others (summarised in Table~\ref{tab:dsr_mapping}) are the per-sample fuzzy margin loss (Artefact~1, FuzzyArcLoss~V2), the empirical three-regime taxonomy of H\&E--mutation signal location, the ontology-grounded explanation layer (NCIt+MONDO with PMID provenance), and the LCHAI~v2.0 clinical prototype that integrates them.
 
 Table~\ref{tab:literature_comparison} summarises the quantitative landscape.
 
@@ -451,7 +413,7 @@ cross-entropy loss:
 where $\mathcal{S}$ is the set of slides in the training fold and
 $n_{\mathrm{pos}}$, $n_{\mathrm{neg}}$ are its positive and negative
 counts; the positive-class weight $w_{+}$ is the same imbalance
-correction that B1 applies through \texttt{scale\_pos\_weight}, so
+correction that B1 applies through its positive-class weight, so
 all conditions treat class imbalance identically.
 
 Figure~\ref{fig:abmil_architecture} provides a block diagram of the
@@ -522,7 +484,7 @@ the heterogeneous TCGA-LUAD cohort~\cite{tcga2014luad}.
 \label{sec:meth:choquet_mil}
 % ============================================================================
 
-The Fuzzy Choquet MIL architecture replaces the attention-weighted aggregation of standard ABMIL with a Choquet integral operating on tile-level fuzzy pattern memberships.
+The Fuzzy Choquet MIL architecture augments the attention-weighted aggregation of standard ABMIL with a parallel Choquet-integral branch operating on tile-level fuzzy pattern memberships.
 This section presents its mathematical formulation.
 
 \subsection{Why Pairwise Pattern Interactions Matter}
@@ -532,7 +494,14 @@ The standard ABMIL attention mechanism (Equation~\ref{eq:gated_attn}) learns whi
 It cannot model interactions between patterns: for example, the co-occurrence of solid and micropapillary morphology in the same tumour may predict TP53 mutation more strongly than either pattern alone, but ABMIL has no mechanism to capture this superadditive effect.
 
 The Choquet integral~\cite{choquet1954theory,grabisch2009aggregation} provides exactly this capability.
-By operating on the six-dimensional fuzzy membership vector with a learned fuzzy measure, it aggregates pattern contributions while accounting for pairwise (and higher-order) interactions between patterns.
+By operating on the six fuzzy pattern memberships with a learned fuzzy measure, it aggregates pattern contributions while accounting for pairwise interactions between patterns (the 2-additive measure used here stops at order two).
+
+\textbf{Relation to prior Choquet work.}
+In pathology and related imaging work the Choquet integral has so far been used mainly as a \emph{fusion operator over model outputs}: Bhowal~et~al.~\cite{bhowal2021fuzzybach} combine the class scores of several deep classifiers through a fuzzy measure, so the sources being aggregated are classifiers and the measure expresses how far they complement one another.
+The closest methodological precedent is the Multiple Instance Choquet Integral (MICI) of McCurley and Zare~\cite{mccurley2023mici}, which learns a fuzzy measure from bag-level labels, as in MIL, but again over a small set of sources (sensors or classifier outputs) whose values are fused instance by instance.
+FC-MIL differs in two respects.
+First, the sources of the measure are \emph{semantic categories}, the six ANORAK growth patterns, so each singleton mass and each interaction index refers to a named histological pattern or pattern pair.
+Second, the integral runs over the \emph{tiles of a slide}, ranked by their pattern memberships, and sits in parallel with an attention branch, so it aggregates instances within a bag rather than fusing a fixed set of classifier outputs.
 
 \subsection{Dual-Pathway Architecture of FC-MIL}
 \label{sec:meth:choquet:architecture}
@@ -559,8 +528,8 @@ This pathway captures the same visual features as condition~B2.
 \subsubsection{Choquet Pathway (Pattern Interactions)}
 
 In parallel, the tile-level fuzzy membership vectors
-$\{\mathbf{p}_1, \ldots, \mathbf{p}_{N_s}\}$ are passed through the
-discrete Choquet integral with a learned 2-additive fuzzy measure~\cite{grabisch1997kapprox} $g$.
+$\{\mathbf{p}_1, \ldots, \mathbf{p}_{N_s}\}$ are aggregated by a
+Choquet-type operator built on a learned 2-additive fuzzy measure~\cite{grabisch1997kapprox} $g$.
 Following Section~\ref{sec:bg:choquet:secondorder}, the fuzzy measure is
 parameterised by the singleton masses $\{m_k\}_{k=1}^{6}$ and pairwise
 interaction indices $\{I_{jk}\}_{j < k}$:
@@ -598,20 +567,23 @@ and~\ref{sec:impl:choquet:monotonicity}.
 The standard discrete Choquet integral
 $\mathcal{C}_g(\mathbf{x}) \in \mathbb{R}$ collapses a vector of
 six fuzzy memberships into a single scalar.
-For the FC-MIL aggregation pathway the integral is instead applied
+This standard integral is the design motivation of the branch.
+For the FC-MIL aggregation pathway the aggregation is instead applied
 \emph{once per pattern over the tiles of the slide}: for pattern
 $k$, the $N_s$ tiles are ranked by their membership $p_{i,k}$, the
 measure $g$ is evaluated on the pattern composition of the nested
-sets of top-ranked tiles, and the Choquet integral of the ranked
-memberships with respect to those sets gives one scalar $c_{s,k}$.
+sets of top-ranked tiles, and the ranked memberships are weighted
+by the increments of $g$ along those nested sets to give one scalar
+$c_{s,k}$.
 The six scalars form the vector $\mathbf{c}_s \in \mathbb{R}^6$
 that enters the merge step.
-Integrating over tile sets rather than over a slide-level mean
+Aggregating over tile sets rather than over a slide-level mean
 vector $\bar{\mathbf{p}}_s$ is the design decision that makes the
 pairwise term of $g$ informative: a slide-level mean has already
 discarded whether two patterns co-occur in the same regions, which
 is exactly what the interaction indices are meant to capture.
-The concrete differentiable PyTorch routine is given in
+The executed operator is a Choquet-type (empirical) aggregator
+rather than the textbook integral; its exact form is given in
 Section~\ref{sec:impl:choquet:module}.
 
 \subsubsection{Merge and Classification}
@@ -620,11 +592,11 @@ The two pathway outputs are concatenated and projected to the hidden
 dimension before classification:
 \begin{equation}
 \label{eq:choquet_merge}
-\mathbf{z}_s = \text{ReLU}\!\left(\mathbf{W}_{\text{proj}}
-\left[\mathbf{c}_s \,\|\, \mathbf{z}_{\text{attn}}\right] + \mathbf{b}_{\text{proj}}\right)
+\mathbf{z}_s = \text{ReLU}\!\Big(\text{LN}\big(\mathbf{W}_{\text{proj}}
+\left[s_c\,\mathbf{c}_s \,\|\, \mathbf{z}_{\text{attn}}\right] + \mathbf{b}_{\text{proj}}\big)\Big)
 \in \mathbb{R}^{256},
 \end{equation}
-where $\mathbf{W}_{\text{proj}} \in \mathbb{R}^{256 \times 262}$.
+where $\mathbf{W}_{\text{proj}} \in \mathbb{R}^{256 \times 262}$, $s_c$ is a learnable scalar scale (initialised at 10) and dropout ($p = 0.25$) follows the ReLU.
 The mutation prediction is:
 \begin{equation}
 \label{eq:choquet_classifier}
@@ -634,10 +606,6 @@ The mutation prediction is:
 This dual-pathway design means the Choquet branch contributes
 \emph{interpretable pattern interaction information} alongside the
 embedding-based attention, rather than replacing it.
-The fuzzy measure's 21~parameters (6~singleton + 15~pairwise M\"obius
-masses, read as Shapley values and interaction indices) remain
-intrinsically interpretable even though the full model
-shares the embedding encoder with ABMIL.
 
 Figure~\ref{fig:fcmil_architecture} illustrates the complete
 dual-pathway architecture, showing the provenance of both input
@@ -663,7 +631,7 @@ and Choquet branches to the merged classifier.
     (Eq.~\ref{eq:choquet_emb_path}).
     \textbf{Right (red)}: Choquet pathway, a learned 2-additive fuzzy
     measure with 21 interpretable parameters aggregates the pattern
-    vectors via the discrete Choquet integral to produce
+    vectors via a Choquet-type operator over ranked tiles to produce
     $\mathbf{c}_s \in \mathbb{R}^6$
     (Eq.~\ref{eq:fuzzy_measure_method}).
     \textbf{Bottom}: The two pathway outputs are concatenated
@@ -692,14 +660,16 @@ Concretely:
     \item FC-MIL totals $\sim$266{,}000 parameters; of these, only
     \textbf{21} are interpretable (the 2-additive fuzzy measure with
     6~singleton plus 15~pairwise M\"obius masses, from which the Shapley
-    values and interaction indices are derived), and the
-    remaining $\sim$266{,}000 are dominated by the merge-projection
-    layer that fuses the embedding pathway and the Choquet branch.
+    values and interaction indices are derived).
+    The remaining $\sim$265{,}900 are dominated by the embedding
+    pathway (encoder and gated attention, $\sim$198{,}000, as in B2),
+    followed by the merge projection that fuses the two branches
+    ($\sim$68{,}000).
 \end{itemize}
 The full per-layer breakdown (encoder, gated attention, Choquet
-scale, merge projection, classifier head) is reported in
-Table~\ref{tab:hyper_choquet2} of
-Section~\ref{sec:impl:choquet}.
+scale, merge projection, classifier head) is derived in
+Table~\ref{tab:params_choquet_detail} of
+Appendix~\ref{app:reproducibility}.
 
 Although FC-MIL is approximately 33\% larger than ABMIL overall
 ($\sim$266{,}000 vs $\sim$200{,}000 parameters), the additional
@@ -719,10 +689,12 @@ A general (unconstrained) fuzzy measure over $n = 6$ sources would
 require $2^n - 2 = 62$ parameters, tripling the interpretable
 parameter count and making the individual Shapley contributions
 harder to isolate.
-The embedding pathway is shared with ABMIL to ensure that any
-performance difference between conditions PI-ABMIL and FC-MIL is attributable to
-the aggregation mechanism (concatenation vs Choquet integral), not to
-differences in model capacity.
+The embedding pathway is identical to that of B2, so the contrast
+FC-MIL versus B2 isolates the effect of adding the Choquet branch;
+the contrast FC-MIL versus PI-ABMIL changes the route of the pattern
+channel (tile-level concatenation versus a parallel Choquet branch)
+and, with it, adds $\sim$68{,}000 merge-layer parameters, so it is
+not a capacity-matched comparison.
 
 \subsection{Training Objective of FC-MIL}
 \label{sec:meth:choquet:training}
@@ -765,7 +737,7 @@ Unlike post-hoc explanation methods (SHAP~\cite{lundberg2017shap}, attention map
 The Shapley values and interaction indices are \emph{not} in the same units as $P(\text{mut})$ and do not add to or subtract from it directly.
 The relationship is:
 \begin{quote}
-the pattern scores $\mathbf{p}_i$ enter the Choquet integral (shaped by $\phi_k$, $I_{jk}$), which yields $\mathbf{c}_s \in \mathbb{R}^6$; this vector is concatenated with $\mathbf{z}_{\text{attn}}$, projected, and passed through $\sigma(\cdot)$ to give $P(\text{mut})$.
+the pattern scores $\mathbf{p}_i$ enter the Choquet-type aggregation (shaped by $\phi_k$, $I_{jk}$), which yields $\mathbf{c}_s \in \mathbb{R}^6$; this vector is concatenated with $\mathbf{z}_{\text{attn}}$, projected, and passed through $\sigma(\cdot)$ to give $P(\text{mut})$.
 \end{quote}
 A near-uniform Shapley profile with small interaction indices means the Choquet branch contributes a pattern-averaged signal, and the discriminative power comes primarily from the shared embedding pathway via $\mathbf{z}_{\text{attn}}$.
 Conversely, if specific patterns deviate substantially from $1/6$ or strong interactions emerge, the Choquet branch encodes pattern-specific information that complements the embedding attention.
@@ -774,48 +746,17 @@ Figure~\ref{fig:choquet_interpretability} illustrates these concepts
 using \textbf{real learned values} from the trained FC-MIL checkpoints
 (Section~\ref{sec:eval:mutation}), contrasting two genes with
 qualitatively different interaction structures.
-
-\textbf{KRAS: uniform singletons, structured interactions.}
-Panel~(a) shows that both KRAS and RBM10 have near-uniform singleton
-Shapley values ($\phi_k \approx 0.165$--$0.170$, deviations $< 0.5\%$
-from $1/6$), classified as ``Uniform'' by the fuzzy profile scale
-(Section~\ref{sec:meth:interp:fuzzy_labels}).
-This means no single pattern dominates the aggregation for either
-gene.
-However, the interaction heatmaps reveal a stark contrast.
-For KRAS (panel~b), the lepidic$\times$solid pair has
-$I = +0.032$, classified by the trapezoidal fuzzy scale as
-``Moderate~$\uparrow$'' (supra-additive interaction: their
-co-occurrence is more predictive than either pattern alone).
-Solid$\times$acinar ($I = +0.025$) also shows ``Moderate~$\uparrow$.''
-In contrast, micropapillary$\times$cribriform ($I = -0.025$)
-is classified ``Moderate~$\downarrow$'' (sub-additive: these
-patterns carry overlapping information).
-
-\textbf{RBM10: uniform singletons, flat interactions.}
-For RBM10 (panel~c), all interaction indices are near zero
-(max $|I| = 0.008$), an order of magnitude smaller than the KRAS
-values.
-The model has learned an effectively \emph{flat} measure, the
-Choquet integral reduces to a simple average, confirming that
-no pattern or pattern combination carries discriminative signal for
-this RNA splicing factor gene.
-
-\textbf{Key observation.}
-The insight lies not in the singletons (both genes are uniform)
-but in the \emph{interactions}: KRAS benefits from the Choquet
-branch because pattern co-occurrence is informative, while RBM10
-does not.
-This explains why FC-MIL achieves the highest AUROC for KRAS
-(0.609) and for RBM10 (0.661, driven by the embedding pathway).
-Note that Shapley values and interaction indices do not directly
-translate to percentage-point changes in $P(\text{mut})$; they
-shape the Choquet aggregation that feeds into the classification
-head.
-The fuzzy linguistic labels (``Moderate~$\uparrow$,''
-``Negligible,'' etc.) make these numeric indices clinically
-readable without requiring the user to calibrate what constitutes
-a ``large'' or ``small'' interaction.
+Both genes have near-uniform singleton Shapley values, so no single
+pattern dominates the aggregation; the difference lies in the
+interactions.
+For KRAS the measure learns a structured set of pairwise terms, led
+by lepidic$\times$solid ($I = +0.032$), whereas for RBM10 all
+interaction indices are an order of magnitude smaller
+(max $|I| = 0.008$) and the measure is effectively flat.
+The full numerical reading, with the fuzzy linguistic labels, is
+given in Section~\ref{sec:eval:interp:choquet}; the cohort-level
+consequences are discussed in Finding~6
+(Section~\ref{sec:eval:mutation:finding6}).
 
 \begin{figure}[!tp]
 \centering
@@ -883,26 +824,16 @@ the following steps:
     Section~\ref{sec:impl:mutation:benchmark}.
     \item \textbf{Build a slide-level data structure}
     containing, for each slide: the case ID, the patient ID (first 12
-    characters of the TCGA barcode), the path to the embeddings file,
-    the path to the pattern probabilities file, and the mutation labels
-    for all six genes.
+    characters of the TCGA barcode), its tile embeddings, its tile
+    pattern probabilities, and the mutation labels for all six genes.
 \end{enumerate}
 
 \subsection{ABMIL Network Implementation}
 \label{sec:impl:mutation:network}
 
-The ABMIL model has a configurable input dimension to accommodate the different experimental conditions.
-The architecture follows the specification in Section~\ref{sec:meth:mutation:abmil}:
-
-The ABMIL module implements four stages: (i)~a linear encoder that
-projects the input from its condition-specific dimension to 256
-hidden units with layer normalisation, ReLU activation, and dropout;
-(ii)~a gated attention mechanism that computes per-tile importance
-weights; (iii)~attention-weighted aggregation into a single
-slide-level vector; and (iv)~a linear classifier that produces one
-mutation logit per gene.
-
-The input dimension varies by condition: 512 (B2), 6 (B3), 518 (PI-ABMIL and A).
+The ABMIL model implements the encoder, gated attention, attention
+pooling and linear classifier of Section~\ref{sec:meth:mutation:abmil}
+with a configurable input dimension: 512 (B2), 6 (B3), 518 (PI-ABMIL and A).
 A separate model instance is created and trained for each (condition, gene) pair.
 
 \subsection{Training Configuration}
@@ -912,22 +843,14 @@ All five deep conditions (B2, B3, PI-ABMIL, A and FC-MIL) share one
 training loop and one configuration, so that any measured difference
 between conditions is attributable to the representation and not to
 the optimiser.
-The configuration below is the one recorded in the archived benchmark
-code and its run logs:
-
+The executed configuration is listed in Table~\ref{tab:hyper_abmil2};
+four of its choices need a justification.
 \begin{itemize}
-    \item \textbf{Optimiser:} AdamW~\cite{loshchilov2019adamw} with
-    learning rate $10^{-4}$ and decoupled weight decay $10^{-5}$,
-    identical for the five deep conditions.
-    \item \textbf{Learning rate schedule:} a single cosine-annealing
-    cycle~\cite{loshchilov2017sgdr} over the 50-epoch budget
-    ($T_{\max} = 50$, $\eta_{\min} = 10^{-6}$), without warm
-    restarts: restarts at epochs 10, 20 and 30 would reset the
-    learning rate exactly when a patience-based stopping rule is
-    deciding whether the model has converged, and the two mechanisms
-    interfere.
-    \item \textbf{Epochs and model selection:} at most 50 epochs with
-    early stopping (patience~15).
+    \item \textbf{One cosine cycle without warm restarts.}
+    Restarts at epochs 10, 20 and 30 would reset the learning rate
+    exactly when a patience-based stopping rule is deciding whether
+    the model has converged, and the two mechanisms interfere.
+    \item \textbf{Model selection on the test fold.}
     AUROC is evaluated on the cross-validation \emph{test} fold after
     every epoch and the best-epoch checkpoint is kept and reported;
     there is no inner validation split.
@@ -937,16 +860,13 @@ code and its run logs:
     The consequence is an optimistic bias in the absolute AUROC
     values, identical for the five deep conditions and quantified in
     Section~\ref{sec:eval:lim:design}.
-    \item \textbf{Batch size:} 1 slide per batch (standard in MIL, as
-    each slide has a variable number of tiles), one optimiser step
-    per slide; no gradient accumulation is used.
-    Stability of the variable-size bags is obtained instead by
-    gradient-norm clipping at 5.0.
-    \item \textbf{Loss:} class-weighted binary cross-entropy with
-    logits, with the positive class weighted by
-    $n_{\mathrm{neg}}/n_{\mathrm{pos}}$ of the training fold; the
-    same imbalance correction that B1 applies through
-    \texttt{scale\_pos\_weight}.
+    \item \textbf{One slide per optimiser step.}
+    Each slide has a variable number of tiles; stability of the
+    variable-size bags is obtained by gradient-norm clipping at 5.0
+    rather than by gradient accumulation.
+    \item \textbf{Class weighting.}
+    The positive class is weighted by $n_{\mathrm{neg}}/n_{\mathrm{pos}}$
+    of the training fold, the same imbalance correction applied to B1.
     Without it the 6.9\,\%-prevalence RBM10 head collapses to the
     majority class at threshold~0.5.
 \end{itemize}
@@ -1007,18 +927,16 @@ The benchmark runner orchestrates the complete evaluation:
     (5-fold stratified CV).
     \begin{enumerate}
         \item \textbf{Executed cohort.}
-        The benchmark is run with an explicit slide list of the 505
+        The benchmark is run with an explicit list of the 505
         LUAD slides, one per patient, whose patient is present in the
-        TCGA-LUAD mutation file (Section~\ref{sec:uc:tcga:genes}).
-        Of the 687-slide inventory of Section~\ref{sec:uc:tcga:genes},
-        the 182 slides left out are the 150 LUSC slides, the 19 extra
-        slides of multi-slide patients, and 13 slides whose patient is
-        absent from the MAF; for the last group ``no mutation
-        recorded'' means \emph{not sequenced}, not wild-type, and
-        including them would inject false negatives into every gene.
-        Observed prevalences in the 505 slides are TP53 50.3\,\%,
-        KRAS 27.3\,\%, KEAP1 18.2\,\%, EGFR 14.7\,\%, STK11 13.3\,\%
-        and RBM10 6.9\,\% (35 positive slides).
+        TCGA-LUAD mutation file; the derivation of this cohort from
+        the 687-slide TCGA-LUAD and TCGA-LUSC inventory and its
+        per-gene prevalences are given in
+        Section~\ref{sec:uc:tcga:genes}
+        (Table~\ref{tab:mutation_prevalence}).
+        Patients absent from both mutation files are excluded because
+        for them ``no mutation recorded'' means \emph{not sequenced},
+        not wild-type.
         \item Split the 505 slides into train (404) and test (101)
         with stratified $K$-fold splitting (seed~42) on the binary
         mutation label for gene $g$.
@@ -1038,27 +956,34 @@ The benchmark runner orchestrates the complete evaluation:
         \item Evaluate on the test fold: compute AUROC, AUPRC,
         and F1 at threshold 0.5 (for the deep conditions, at the
         best-AUROC epoch; Section~\ref{sec:impl:mutation:training}).
-        \item Save per-fold metrics as JSON.
-        Per-slide probabilities are not written by the archived
-        script; they are regenerable from the 150 deposited MIL
-        checkpoints, and the B1 models are deterministic
-        (\texttt{random\_state = 42}) and can be refit.
+        \item Store the per-fold metrics.
+        Per-slide probabilities are not stored by the benchmark;
+        they are regenerable from the 150 deposited MIL checkpoints,
+        and the B1 models are deterministic (fixed random state 42)
+        and can be refit.
     \end{enumerate}
     \item \textbf{Aggregate:} Compute mean $\pm$ std across 5 folds
     for each (gene, condition) pair.
-    \item \textbf{Statistical tests:} Fold-paired $t$-tests and
-    Cohen's $d_z$ between conditions, computed afterwards from the
-    archived per-fold results; with five
-    folds the significance boundary is $|d_z| = 1.24$, and no
-    multiple-comparison correction is applied
-    (Section~\ref{sec:eval:mutation:luad}).
+    \item \textbf{Statistical tests:} Fold-paired two-sided $t$-tests
+    and the paired effect size $d_z = \bar{\Delta}/s_{\Delta}$ (mean
+    of the five fold differences divided by their standard
+    deviation) between conditions, computed afterwards from the
+    per-fold results.
+    Because $t = d_z\sqrt{K}$, a difference is significant at
+    $\alpha = 0.05$ with $K = 5$ folds only if
+    $|d_z| \geq t_{0.975,4}/\sqrt{5} = 2.776/2.236 = 1.24$; this
+    \emph{significance boundary} is the one used throughout the
+    chapter.
+    It is a threshold on the observed effect, not a power-based
+    minimum detectable effect, which for $K = 5$ would be larger.
+    No multiple-comparison correction is applied.
 \end{enumerate}
 
 \textbf{Computational cost.}
 The complete benchmark (6 genes $\times$ 6 conditions $\times$ 5 folds
-= 180 model trainings) ran for about 18.5 hours of wall-clock time
-on five H100 GPUs in parallel (one gene per GPU; TP53 and RBM10
-shared a GPU).
+= 180 model trainings, seed 42) ran for about 18.5 hours of
+wall-clock time on H100 GPUs, with one single-GPU worker per gene
+running concurrently.
 Early stopping ended 137 of the 150 deep-model runs before the
 50-epoch budget (mean stopping epoch~27, range 16--49); all 25
 RBM10 runs stopped early.
@@ -1072,43 +997,22 @@ loop as ABMIL plus the Choquet branch, which operates on a random
 \subsection{XGBoost Baseline Implementation}
 \label{sec:impl:mutation:xgboost}
 
-The XGBoost baseline (condition B1) serves as a \emph{floor baseline}
-that establishes the minimum performance achievable from pattern
-information alone via simple feature engineering, without deep
-learning or attention mechanisms.
-B1 operates on slide-level features rather than tile-level
-representations.
-The ceiling baseline is B2 (ABMIL on embeddings,
-Section~\ref{sec:meth:mutation:representations}), which uses the
-same architecture as the proposed methods without pattern
-information; performance above B2 demonstrates the incremental
-value of domain knowledge.
-For each slide, the seven features (six pattern fractions + entropy) are computed from the pre-extracted pattern probabilities:
-
-{\footnotesize
-\begin{verbatim}
-for slide in slides:
-    probs = np.load(slide.pattern_probs_path)   # (N_tiles, 6)
-    labels = probs.argmax(axis=1)                # (N_tiles,)
-    fracs = np.bincount(labels, minlength=6) / len(labels)
-    entropy = -np.sum(fracs * np.log(fracs + 1e-8))
-    features[slide.id] = np.append(fracs, entropy)
-\end{verbatim}
-}
-
-The XGBoost classifier is trained with the hyperparameters listed in Table~\ref{tab:hyper_xgboost2} (\texttt{max\_depth=4}, \texttt{n\_estimators=300}, \texttt{learning\_rate=0.05}, \texttt{scale\_pos\_weight} set to the class imbalance ratio).
+The floor baseline B1 (Section~\ref{sec:meth:mutation:xgboost})
+computes, for each slide, the seven features of
+Equation~\ref{eq:xgboost_features} from the argmax of the
+pre-extracted tile pattern probabilities (six pattern fractions and
+their Shannon entropy, with $\epsilon = 10^{-8}$), and trains an
+XGBoost classifier with the hyperparameters of
+Table~\ref{tab:hyper_xgboost2}.
 Inside the benchmark the model is fit once on the training fold with
 the full 300-tree budget (no validation-based early stopping, since
 the executed protocol holds out no inner split) and evaluated once
 on the test fold; gain-based feature importances are stored with the
 fold metrics.
 TreeSHAP~\cite{lundberg2020treeshap} per-slide attributions are
-computed by the stand-alone B1 script and by the LCHAI inference
+computed by a separate B1 run and by the LCHAI inference
 service (Chapter~\ref{book:interpretability}), not inside the
 benchmark, whose purpose is only to rank the conditions.
-
-Table~\ref{tab:hyper_xgboost2} summarises the XGBoost baseline
-hyperparameters.
  
 \begin{table}[ht!]
 \centering
@@ -1121,11 +1025,11 @@ baseline (condition~B1).}
 \textbf{Parameter} & \textbf{Description} & \textbf{Value} \\
 \hline
 Input features & 6 pattern percentages + entropy & 7 \\
-\texttt{n\_estimators} & & 300 \\
-\texttt{max\_depth} & & 4 \\
-\texttt{learning\_rate} & & 0.05 \\
-\texttt{scale\_pos\_weight} & Class imbalance correction & $n_{\mathrm{neg}}/n_{\mathrm{pos}}$ \\
-\texttt{eval\_metric} & & logloss \\
+Number of trees & & 300 \\
+Maximum tree depth & & 4 \\
+Learning rate & & 0.05 \\
+Positive-class weight & Class imbalance correction & $n_{\mathrm{neg}}/n_{\mathrm{pos}}$ \\
+Evaluation metric & & log-loss \\
 Early stopping & Fixed 300-tree budget, no inner split & none \\
 Random state & & 42 \\
 \hline
@@ -1138,43 +1042,35 @@ Random state & & 42 \\
 \label{sec:impl:choquet}
 % ============================================================================
 
-This section describes FC-MIL, a novel hybrid architecture that
-augments standard ABMIL with a parallel differentiable Choquet integral
-branch operating on fuzzy pattern memberships.
-To the best of our knowledge, this is the first application of the
-Choquet integral as a \emph{learned aggregation operator over
-domain-specific semantic memberships} in computational pathology,
-as opposed to its prior use exclusively as an ensemble fusion operator
-over classifier outputs~\cite{bhowal2021fuzzybach,mccurley2023mici}.
-The 21-parameter fuzzy measure provides intrinsic interpretability
-through Shapley values and interaction indices that no attention-based
-method can offer.
+This section describes the implementation of FC-MIL, the hybrid
+architecture of Section~\ref{sec:meth:choquet_mil} that augments
+standard ABMIL with a parallel differentiable Choquet-type branch
+operating on fuzzy pattern memberships (its relation to prior Choquet
+work is discussed in Section~\ref{sec:meth:choquet:motivation}).
 The empirical evaluation of FC-MIL (including the constructive
 lepidic$\times$solid interaction on KRAS and the architectural
 negative control on RBM10) is reported in
 Section~\ref{sec:eval:interp:choquet} and answered as RQ3 in
 Section~\ref{sec:eval:rq3}.
 
-\subsection{Choquet Integral Module}
+\subsection{Choquet-Type Aggregation Module}
 \label{sec:impl:choquet:module}
 
-The Choquet integral is implemented as a differentiable PyTorch
-module (\texttt{FuzzyChoquetAggregation} in the archived benchmark
-script) so that the fuzzy measure is learned end-to-end with
-backpropagation.
-Section~\ref{sec:meth:choquet:architecture} states the operator in
-its textbook form, a Choquet integral of a slide-level
-six-dimensional membership vector, and then adopts the per-pattern,
-tile-level form; the executed module implements the latter, documented
-here because it is the mechanism behind Finding~6: \emph{the integral
-is taken over the tiles of the slide, once per pattern, rather than
-over a slide-level 6-vector}.
+The aggregation is implemented as a differentiable PyTorch module, so
+that the fuzzy measure is learned end-to-end with backpropagation.
+Section~\ref{sec:meth:choquet:architecture} takes the textbook
+Choquet integral of a slide-level six-dimensional membership vector
+as the design motivation and then adopts a per-pattern, tile-level
+form; the executed module implements the latter, documented here
+because it is the mechanism behind Finding~6: \emph{the aggregation
+runs over the tiles of the slide, once per pattern, rather than over
+a slide-level 6-vector}.
 A slide-level mean membership vector has already discarded
 \emph{where} the patterns occur: two patterns can each cover 30\,\%
 of a slide without ever sharing a region.
-The co-presence term of a 2-additive measure is informative only when
-it is evaluated on sets of tiles, which is what the executed integral
-does.
+The co-presence term of a 2-additive measure becomes informative only
+when it is evaluated on sets of tiles, which is what the executed
+operator does.
 
 For each pattern $k = 1, \ldots, 6$ the module proceeds in three
 steps on the tile membership matrix $\mathbf{P} \in [0,1]^{N \times 6}$
@@ -1204,25 +1100,35 @@ more, redrawn at every forward pass):
     The outer sigmoid bounds $g$ in $(0,1)$ so that the sum over up to
     512 ranked tiles is numerically stable in float32.
 
-    \item \textbf{Integrate over the tiles.}
-    The discrete Choquet integral of the ranked memberships with
-    respect to the nested sets is accumulated in summation-by-parts
-    form,
+    \item \textbf{Aggregate over the tiles.}
+    The ranked memberships are weighted by the successive differences
+    of the measure along the nested sets,
     \begin{equation}
     \label{eq:choquet_integral_impl}
         c_{s,k} = \sum_{i=1}^{N} p_{(i),k}\,
         \big[g(\bar{\mathbf{s}}_i) - g(\bar{\mathbf{s}}_{i+1})\big],
         \qquad g(\bar{\mathbf{s}}_{N+1}) := 0,
     \end{equation}
-    which an archived numerical check verifies to equal
-    the Choquet integral
-    $\sum_i (p_{(i),k} - p_{(i+1),k})\, g(\bar{\mathbf{s}}_i)$ up to
-    boundary terms (identity to $1.5 \times 10^{-7}$) that are
-    absorbed by the learnable scale $s_c$ (initialised at 10) and the
-    linear merge layer.
-    The six values $c_{s,k}$ form the vector $\mathbf{c}_s$ that is
-    concatenated with the attention-pooled embedding in
-    Equation~\ref{eq:choquet_merge}.
+    which, by summation by parts, equals
+    $\sum_{i=1}^{N} \big(p_{(i),k} - p_{(i-1),k}\big)\, g(\bar{\mathbf{s}}_i)$
+    with $p_{(0),k} := 0$.
+    The textbook discrete Choquet integral of the same ranked values
+    with respect to the same nested sets is
+    $\sum_{i} \big(p_{(i),k} - p_{(i+1),k}\big)\, g(\bar{\mathbf{s}}_i)$
+    with $p_{(N+1),k} := 0$; the two expressions differ in general, so
+    the executed operator is a \emph{Choquet-type (empirical)
+    aggregator} built from the same ingredients (ranked memberships,
+    nested tile sets, a learned 2-additive measure) rather than the
+    standard integral.
+    It remains a weighting of the ranked memberships by the learned
+    measure, and the reading of the measure parameters (singleton
+    masses, interaction indices) as properties of $g$ does not depend
+    on which of the two forms is used; what does depend on it is any
+    claim that $c_{s,k}$ is a Choquet integral in the strict sense,
+    which this book does not make for the executed model.
+    The six values $c_{s,k}$, multiplied by the learnable scale $s_c$
+    (initialised at 10), form the vector that is concatenated with the
+    attention-pooled embedding in Equation~\ref{eq:choquet_merge}.
 \end{enumerate}
 
 All operations are differentiable, and gradients flow back through
@@ -1231,35 +1137,37 @@ the singleton parameters $v_j$ and the pair masses $m_{jl}$.
 \subsection{Fuzzy Measure Parameterisation}
 \label{sec:impl:choquet:measure}
 
-The 21-parameter fuzzy measure is realised as two PyTorch
-\texttt{Parameter} tensors: \texttt{v} of shape $(6,)$ holding the
+The fuzzy measure is stored as two learnable tensors: a vector of six
 singleton pre-activations $v_j$ (masses $m_j = \sigma(v_j)$,
-initialised at $\sigma(1/6) \approx 0.54$) and \texttt{v2} of shape
-$(6,6)$ of which the strict upper triangle holds the fifteen pair
-masses $m_{jl}$ (initialised at zero).
+initialised at $\sigma(1/6) \approx 0.54$) and a $6 \times 6$ matrix
+of which only the strict upper triangle, holding the fifteen pair
+masses $m_{jl}$ (initialised at zero), enters the measure.
+The measure therefore has 21 effective parameters (42 stored entries,
+of which the 21 on and below the diagonal receive no gradient).
 Two consequences of this parameterisation matter for the
 interpretation in Chapter~\ref{book:interpretability}:
 \begin{itemize}
     \item For a 2-additive measure the pair masses \emph{are} the
     Shapley interaction indices, $I_{jl} = m_{jl}$
     (Section~\ref{sec:bg:choquet:secondorder}), so the interaction
-    values reported for FC-MIL are read directly from \texttt{v2};
-    their sign and ranking are unaffected by the outer sigmoid of
-    Equation~\ref{eq:fuzzy_measure_exec}.
+    values reported for FC-MIL are read directly from the pair-mass
+    matrix; their sign and ranking are unaffected by the outer sigmoid
+    of Equation~\ref{eq:fuzzy_measure_exec}.
     The Shapley values are derived from the M\"obius masses as
-    $\phi_j = m_j + \tfrac{1}{2}\sum_{l \neq j} m_{jl}$; the
-    benchmark JSON key \texttt{fuzzy\_shapley\_values} stores the
-    singleton masses $m_j$, from which $\phi_j$ is computed by the
-    check script.
+    $\phi_j = m_j + \tfrac{1}{2}\sum_{l \neq j} m_{jl}$ and are
+    reported after normalisation to $\sum_j \phi_j = 1$; the
+    benchmark stores the singleton masses $m_j$, from which $\phi_j$
+    is computed afterwards.
     \item The singleton masses are decoupled through a sigmoid rather
     than coupled through the softmax of Equation~\ref{eq:shapley_param}.
     A softmax makes the six singleton gradients compete with the
     interaction gradients during training; the sigmoid keeps them
     independent.
     Normalisation ($g(\emptyset) = 0$, $g(\mathcal{N}) = 1$) is not
-    enforced; the Choquet integral is invariant to an affine
-    rescaling of the measure up to terms absorbed by $s_c$ and the
-    merge layer, so the model family is unchanged.
+    enforced (the outer sigmoid gives $g(\emptyset) = 0.5$); the
+    resulting offset and scale of $c_{s,k}$ are absorbed by $s_c$ and
+    the merge layer, which is a further reason to treat the executed
+    operator as Choquet-type rather than as the standard integral.
 \end{itemize}
 
 \subsection{Monotonicity and Sparsity: Verified, Not Penalised}
@@ -1273,7 +1181,7 @@ soft penalty for it (Equation~\ref{eq:choquet_loss}) together
 with an $L_1$ term on the interactions
 (Equation~\ref{eq:interaction_reg}).
 \textbf{Neither regulariser is active in the executed benchmark}:
-the archived training loop minimises the class-weighted
+the executed training loop minimises the class-weighted
 binary cross-entropy alone, for FC-MIL as for the four ABMIL
 conditions.
 Both properties were instead verified a posteriori on the 30 archived
@@ -1299,7 +1207,7 @@ inner validation split) is reported in
 Section~\ref{sec:eval:mutation:choquet_control}: it performs at the level of
 the pattern-frequency baseline B1 and learns interaction indices
 $\leq 0.01$, which confirms that the information FC-MIL extracts on
-KRAS is located at tile level, where the executed integral operates.
+KRAS is located at tile level, where the executed operator works.
 
 Table~\ref{tab:hyper_choquet2} summarises the Fuzzy Choquet MIL
 hyperparameters as executed.
@@ -1311,7 +1219,7 @@ hyperparameters as executed.
 The \emph{interpretable} fuzzy measure has 21 learnable parameters;
 the full dual-pathway model has $\sim$266{,}000.}
 \label{tab:hyper_choquet2}
-\begin{tabular}{l l c}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X r@{}}
 \hline
 \textbf{Parameter} & \textbf{Description} & \textbf{Value} \\
 \hline
@@ -1319,7 +1227,7 @@ the full dual-pathway model has $\sim$266{,}000.}
 Number of criteria & Histological patterns (input dim) & 6 \\
 Interaction order & 2-additive~\cite{grabisch1997kapprox} & 2 \\
 Singleton params & M\"obius masses $m_j = \sigma(v_j)$ & 6 \\
-Interaction params & Pair masses $m_{jl}$ ($=$ interaction indices~\cite{grabisch1997kapprox}) & 15 \\
+Interaction params & Pair masses $m_{jl}$ ($=$ interaction indices~\cite{grabisch1997kapprox}); upper triangle of a $6 \times 6$ matrix & 15 \\
 Interaction reg. & L1 on $I_{jk}$ (specified, Eq.~\ref{eq:interaction_reg}) & not active \\
 Monotonicity reg. & Soft penalty (specified, Eq.~\ref{eq:choquet_loss}) & not active; verified post hoc \\
 Choquet scale & Learnable scale parameter & 10.0 (init) \\
@@ -1333,17 +1241,11 @@ Gated attention~\cite{lu2021data} & $\mathbf{V}$, $\mathbf{U}$: $256 \to 128$; $
 Projection & Linear($262 \to 256$) + LayerNorm & 67{,}840 params \\
 Classifier & Linear($256 \to 1$) & 257 params \\
 \hline
-\multicolumn{3}{l}{\textit{Training configuration (identical to Table~\ref{tab:hyper_abmil2})}} \\
-Dropout~\cite{srivastava2014dropout} & & 0.25 \\
-Optimiser & AdamW~\cite{loshchilov2019adamw}, lr / weight decay & 1e-4 / 1e-5 \\
-LR scheduler & Cosine annealing, one cycle & $T_{\max}=50$ \\
-Epochs & Maximum training epochs & 50 \\
-Early stopping & Patience (AUROC on the CV test fold) & 15 \\
-Loss & BCE with logits, class-weighted & $\mathrm{pos\_weight}=n_{\mathrm{neg}}/n_{\mathrm{pos}}$ \\
+\multicolumn{3}{l}{\textit{Training configuration: identical to Table~\ref{tab:hyper_abmil2}}} \\
 \hline
-\textbf{Total params} & \textbf{Full model} & \textbf{$\sim$266{,}k} \\
+\textbf{Total params} & \textbf{Full model (derivation in Table~\ref{tab:params_choquet_detail})} & \textbf{$\sim$266{,}000} \\
 \hline
-\end{tabular}
+\end{tabularx}
 \end{table}
 
 %% FROM THESIS Section 6.2: Evaluation of Artifacts 2 and 3: Mutation Prediction
@@ -1390,7 +1292,7 @@ B2 & \textbf{.718}$\pm$.053 & \textbf{.701}$\pm$.049 &
 B3 &.616$\pm$.043 &.625$\pm$.044 &.617$\pm$.050 &
 .588$\pm$.031 &.545$\pm$.076 &.653$\pm$.081 &.607 \\
 PI-ABMIL &.716$\pm$.058 &.694$\pm$.051 & \textbf{.695}$\pm$.023 &
-      \textbf{.610}$\pm$.071 &.590$\pm$.071 &.640$\pm$.064 &.658 \\
+      \textbf{.610}$\pm$.071 &.590$\pm$.071 &.640$\pm$.064 &.657 \\
 A &.716$\pm$.050 &.695$\pm$.046 &.691$\pm$.050 &
 .594$\pm$.082 &.594$\pm$.071 &.623$\pm$.048 &.652 \\
 FC-MIL &.716$\pm$.047 &.684$\pm$.037 &.658$\pm$.077 &
@@ -1618,7 +1520,8 @@ PI-ABMIL\,$-$\,B2.
 \centering
 \caption{Gene-level comparison: PI-ABMIL (PI) versus ABMIL on
 CTransPath embeddings only (B2).
-$\Delta = \text{PI} - \text{B2}$.}
+$\Delta = \text{PI} - \text{B2}$, computed from unrounded means
+(hence TP53 $-0.001$ although the rounded values differ by 0.002).}
 \label{tab:p_vs_b2}
 \begin{tabular}{l c c c}
 \hline
@@ -1631,17 +1534,16 @@ KEAP1 & 0.597 & 0.610 & $+$0.013 \\
 KRAS & 0.607 & 0.590 & $-$0.017 \\
 RBM10 & 0.642 & 0.640 & $-$0.002 \\
 \hline
-\textbf{Mean} & \textbf{0.658} & \textbf{0.658} & \phantom{$-$}0.000 \\
+\textbf{Mean} & \textbf{0.658} & \textbf{0.657} & $-$0.001 \\
 \hline
 \end{tabular}
 \end{table}
 
-\textbf{At the cohort mean PI-ABMIL is identical to B2}
-($0.658$ vs $0.658$).
-Every per-gene delta sits below the $d_z \approx 1.2$ minimum
-detectable effect (MDE) of a paired test with $K = 5$ folds
-(Section~\ref{sec:eval:limitations}); none reaches statistical
-significance.
+\textbf{At the cohort mean PI-ABMIL is statistically
+indistinguishable from B2} ($0.657$ vs $0.658$).
+No per-gene contrast reaches statistical significance in the
+fold-paired $t$-test, which with $K = 5$ folds requires
+$|d_z| \geq 1.24$ (Section~\ref{sec:impl:mutation:benchmark}).
 The pretrained encoder neither benefits from nor is harmed by the
 auxiliary pattern channel at population level.
 
@@ -1651,65 +1553,36 @@ over genes whose underlying mechanisms are different.
 Three structural causes recur throughout the rest of the chapter,
 and we name them once here for reuse:
 \begin{description}
-  \item[(A) Encoder saturation.] The pretrained CTransPath
-  embedding ($\mathbb{R}^{512}$, trained on millions of histology
-  tiles) already spans the discriminative signal, so adding 6 extra
-  hand-engineered dimensions is informationally redundant.
-  TP53 ($\Delta = -0.001$) and EGFR ($\Delta = -0.007$) sit in
-  this regime.
-  \item[(B) Out-of-ontology signal.] The discriminative signal
-  exists in the slide but is not expressible within the 6-pattern
-  simplex.
-  Three distinct sub-mechanisms surface in the per-slide ablation
-  and case studies (formalised in
-  RQ2(ii), Section~\ref{sec:eval:rq2},
-  Figure~\ref{fig:signal_tree}); two of the three names are
-  adapted here from established machine-learning terminology and
-  one is specific to this work:
-  \emph{label-space mismatch} (STK11 -- the discriminative
-  direction lies outside the 6 channels of the schema; the term
-  follows the open-set / partial-label-set usage in domain
-  adaptation, where the source label set fails to cover the
-  target signal~\cite{lipton2018labelshift}),
-  \emph{no morphological projection} (KEAP1 -- the signal is not
-  in the input modality at all; this name is introduced in this
-  work and grounded in the established biology of
-  KEAP1/NRF2 as an upstream biochemical regulator without a
-  robust pattern-level
-  correlate~\cite{li2011keap1papillary,tcga2014luad}), and
-  \emph{collapse-to-prior} (RBM10 -- no channel departs from the
-  base rate at low prevalence; the term parallels
-  \emph{posterior collapse} in variational
-  inference~\cite{bowman2016posteriorcollapse}, where the
-  approximate posterior $q(z|x)$ degenerates to the prior $p(z)$
-  and the latent representation carries no information about the
-  input).
-  STK11 ($\Delta = +0.011$), KEAP1 ($\Delta = +0.013$) and RBM10
-  ($\Delta = -0.002$) sit in this regime;
-  the cohort lifts on STK11 and KEAP1 are sub-significant
-  regularisation noise rather than evidence that patterns recover
-  signal, since per-slide ablation contradicts them with
-  $\Delta_{\mathrm{pat}} = -5.5$\,pp and $-44.7$\,pp respectively
+  \item[(A) Encoder saturation.] The pretrained embedding already
+  spans the discriminative signal, so the six extra pattern
+  dimensions are informationally redundant: TP53
+  ($\Delta = -0.001$) and EGFR ($\Delta = -0.007$).
+  \item[(B) Out-of-ontology signal.] The discriminative signal is
+  not expressible within the 6-pattern simplex, through three
+  sub-mechanisms (label-space mismatch, no morphological
+  projection, collapse-to-prior): STK11 ($\Delta = +0.011$),
+  KEAP1 ($\Delta = +0.013$) and RBM10 ($\Delta = -0.002$).
+  The non-significant cohort lifts on STK11 and KEAP1 are
+  contradicted at slide level by
+  $\Delta_{\mathrm{pat}} = -5.5$\,pp and $-44.7$\,pp
   (Table~\ref{tab:enrichment_summary}).
-  \item[(C) Cross-term in label space.] The signal lives in a
-  logical AND of two existing channels and cannot be read by an
-  additive head.
-  KRAS ($\Delta = -0.017$) is this regime: PI-ABMIL's concatenation
-  is the wrong consumer for the right representation, so the pattern
-  channel actively hurts unless the head is replaced by a cross-term
-  aggregator (Choquet integral; Findings~2 and~4).
+  \item[(C) Cross-term in label space.] The signal lives in the
+  co-presence of two existing channels, which an additive read-out
+  over tiles cannot represent: KRAS ($\Delta = -0.017$).
 \end{description}
-Findings~2--6 each make one of these three regimes explicit:
-Finding~2 formalises the taxonomy in a single table;
-Findings~3--6 show that swapping the encoding (3),
-removing the embedding (4), replacing the deep aggregator with
-XGBoost (5), or replacing the additive head with Choquet (6) each
-produces results that fit the same three-regime structure.
+The three regimes, their sub-mechanisms and the decision rules that
+assign each gene are developed in Finding~2.
+Findings~3--6 show that swapping the encoding (3), removing the
+embedding (4), replacing the deep aggregator with XGBoost (5), or
+adding a Choquet branch to the additive head (6) each produces
+results consistent with the same three-regime structure.
 
 \textbf{Cohort vs.\ per-slide as a diagnostic axis.}
 Comparing PI-ABMIL with B2 also defines a per-slide quantity
 $\Delta_{\mathrm{pat}}(s) = P_{\mathrm{combined}}(s) -
-P_{\mathrm{emb-only}}(s)$, computed slide by slide and surfaced as
+P_{\mathrm{emb-only}}(s)$, the difference between the PI-ABMIL and
+B2 predictions on the same slide, computed slide by slide and
+surfaced as
 Level~5 of the LCHAI~v2.0 interpretability framework
 (Section~\ref{sec:eval:interp:enrichment}).
 It dissociates feature \emph{attribution} (where the model attends,
@@ -1752,9 +1625,9 @@ gene's ranking once Finding~1, RQ2(ii)
 (Section~\ref{sec:eval:rq2}, Figure~\ref{fig:signal_tree}) and the
 per-slide ablation
 (Table~\ref{tab:enrichment_summary}) are read together; for
-STK11, KEAP1 and RBM10 the cohort-mean lift is sub-significant
-($\Delta < d_z \approx 1.2$ MDE with $K = 5$ folds) and is best
-interpreted via the ontology-coverage taxonomy rather than as a
+STK11, KEAP1, KRAS and RBM10 the lift over B2 is not significant
+in the fold-paired test ($|d_z| < 1.24$ with $K = 5$ folds) and is
+best interpreted via the ontology-coverage taxonomy rather than as a
 positive contribution of the pattern channel.}
 \label{tab:gene_winners}
 \begin{tabular}{l l c p{6.4cm}}
@@ -1775,11 +1648,12 @@ KEAP1 & PI-ABMIL (ours) & 0.610 &
   $\Delta_{\mathrm{pat}} = -44.7$\,pp (no morphological
   projection: biochemical regulator) \\
 KRAS & FC-MIL (ours) & 0.609 &
-  Genuine inter-pattern interaction:
+  Matches B2 (0.607) while learning an inter-pattern interaction:
   $I_{\,\mathrm{lepidic, solid}} = +0.032$ proxies the missing
   invasive mucinous class \\
 RBM10 & FC-MIL (ours) & 0.661 &
-  Architectural negative control: Choquet branch empty
+  Collapse-to-prior (Regime~B); architectural negative control:
+  Choquet branch empty
   (singleton spread $0.0007$, all $|I| < 0.01$); lift originates
   in the shared embedding pathway \\
 \hline
@@ -1796,11 +1670,11 @@ already reported in this chapter:
 Table~\ref{tab:mutation_luad}),
 which exposes whether any explicit pattern channel adds discriminative
 signal at the cohort level;
-(ii)~\textbf{minimum detectable effect (MDE) under $K=5$ folds}
-($d \approx 1.2$, derived in
-Section~\ref{sec:eval:lim:design}), which separates real lifts from
-noise, any cohort lift below the MDE is treated as a null observation
-rather than a positive contribution;
+(ii)~\textbf{the significance boundary under $K=5$ folds}
+($|d_z| \geq 1.24$ for $p < 0.05$, derived in
+Section~\ref{sec:impl:mutation:benchmark}), which separates real lifts
+from noise: any cohort lift that does not cross it is treated as a
+null observation rather than a positive contribution;
 (iii)~\textbf{per-slide ablation $\Delta_{\mathrm{pat}}$ on the
 representative case} (Table~\ref{tab:enrichment_summary}), which tests
 whether the pattern channel matters \emph{at the prediction level} on
@@ -1812,30 +1686,36 @@ whether the model has discovered non-trivial pattern interactions or
 its second branch is silent.
 The decision rules that follow from these sources are:
 \begin{itemize}
-  \item \textbf{Regime~A} (encoder saturation) is assigned when
-  cohort AUROC is statistically tied across all conditions
-  ($\Delta < $ MDE) \emph{and} per-slide $\Delta_{\mathrm{pat}}$ on
-  the representative case is not negative.
-  The pattern channel provides neither cohort-level nor per-slide
-  marginal value; the signal is already in the embedding.
-  \item \textbf{Regime~B} (out-of-ontology signal) is assigned when
-  cohort lifts are sub-significant ($\Delta < $ MDE) \emph{and} the
-  per-slide ablation shows a negative or null
-  $\Delta_{\mathrm{pat}}$, indicating the pattern channel actively
-  fails to recover signal on real cases.
+  \item \textbf{Regime~A} (encoder saturation) is assigned when no
+  pattern-informed condition differs significantly from B2, B2 is the
+  best or tied-best condition, the encoder-only model reaches the
+  Conclusive level (mean AUROC $\geq 0.70$), and the Choquet branch
+  is silent (near-uniform measure).
+  The sign of the per-slide $\Delta_{\mathrm{pat}}$ is \emph{not} a
+  criterion: saturation can coexist with a negative per-slide
+  $\Delta_{\mathrm{pat}}$, as on the TP53 representative slide
+  ($-16.1$\,pp), where the concatenated pattern channel perturbs a
+  prediction that the embedding already makes correctly.
+  \item \textbf{Regime~B} (out-of-ontology signal) is assigned when no
+  pattern-informed condition differs significantly from B2, the
+  gene stays Inconclusive (mean AUROC $< 0.70$) under every
+  condition, the per-slide ablation shows a negative or null
+  $\Delta_{\mathrm{pat}}$, and the Choquet branch learns no
+  non-trivial interaction.
   Three sub-mechanisms (label-space mismatch / no morphological
   projection / collapse-to-prior) are distinguished by domain
   evidence and developed gene-by-gene in the Regime~B paragraph
   below.
   \item \textbf{Regime~C} (cross-term in label space) is assigned
-  when PI-ABMIL collapses (linear concatenation cannot represent the
-  pattern AND-conjunction) \emph{but} FC-MIL recovers leading AUROC
-  \emph{and} learns a non-trivial pairwise interaction
-  $|I_{kl}|$ above the noise floor of the singleton spread.
-  Both conditions must hold: a Choquet branch that is empty
+  when PI-ABMIL falls below B2, FC-MIL matches or leads B2,
+  \emph{and} FC-MIL learns a non-trivial pairwise interaction
+  $|I_{kl}|$ above the noise floor of the singleton spread, with a
+  positive per-slide $\Delta_{\mathrm{pat}}$ on the representative
+  case.
+  All conditions must hold: a Choquet branch that is empty
   (singleton spread $< 0.001$, all $|I_{kl}| < 0.01$) is treated as
   Regime~B with an architectural negative-control reading rather
-  than as Regime~C, this is exactly what RBM10 exhibits
+  than as Regime~C, which is exactly what RBM10 exhibits
   (Section~\ref{sec:eval:interp:choquet}).
 \end{itemize}
 The same decision rules apply to any new gene added to the panel,
@@ -1854,6 +1734,10 @@ add discriminative information.
 Both genes' AUROC sits within fold variance regardless of whether
 the pattern channel is concatenated, dropped, or one-hot-encoded
 (Table~\ref{tab:p_vs_b2}; Findings~3,~6).
+On individual slides the redundant channel can still perturb the
+prediction: the TP53 representative slide loses $16.1$\,pp when the
+pattern channel is added, without any corresponding cohort-level
+change.
 The white-box pattern channel still carries interpretive value
 through the LCHAI overlay (Level~2 of the framework,
 Section~\ref{sec:eval:interp:attention}), but no marginal
@@ -1880,6 +1764,9 @@ ontology-coverage taxonomy:
   In representational terms, the schema does not contain a basis
   vector aligned with the discriminative direction; this is a
   feature-engineering problem rather than an architectural one.
+  The name follows the open-set usage in domain adaptation, where
+  the source label set fails to cover the target
+  signal~\cite{lipton2018labelshift}.
 
   \item \emph{No morphological projection} (KEAP1).
   KEAP1 regulates the NRF2 oxidative-stress
@@ -1892,16 +1779,19 @@ ontology-coverage taxonomy:
 
   \item \emph{Collapse-to-prior} (RBM10).
   Per-slide ablation shows every channel (combined, embedding-only,
-  pattern-only) failing to depart from the prevalence
-  ($P(\mathrm{mut}) \approx 0.07$) on the representative case
-  (Figure~\ref{fig:rbm10_cleanest_null}).
-  At 6.9\% prevalence (35 mutated slides out of 505) the model has
-  too few positive examples to find a stable signature in any of
-  the three feature streams.
+  pattern-only) collapsing to probabilities at or below the base
+  rate (2.6--5.5\% against a prevalence of 6.9\%) on the
+  representative case (Figure~\ref{fig:rbm10_cleanest_null}).
+  With 35 mutated slides out of 505 the model has too few positive
+  examples to find a stable signature in any of the three feature
+  streams.
+  The name parallels \emph{posterior collapse} in variational
+  inference, where the approximate posterior degenerates to the
+  prior~\cite{bowman2016posteriorcollapse}.
 \end{itemize}
 The cohort-mean lifts that PI-ABMIL claims for STK11 ($+0.011$)
 and KEAP1 ($+0.013$), and that FC-MIL claims for RBM10
-($+0.019$), all fall below the $d \approx 1.2$ MDE bound and are
+($+0.019$), are all non-significant in the fold-paired test and are
 contradicted at slide level by negative or null
 $\Delta_{\mathrm{pat}}$ (Table~\ref{tab:enrichment_summary}).
 They are best read as small regularising or shared-pathway
@@ -1910,8 +1800,9 @@ recovers signal in this regime
 (quantitative breakdown in Findings~3 and~6).
 
 \paragraph{Regime C: cross-term in label space (KRAS).}
-This is the only gene where the pattern channel carries genuine
-signal that the embedding pathway does not already exploit.
+This is the only gene where the pattern channel carries a
+structured signal that a Choquet-type aggregator can read and an
+additive head cannot.
 KRAS-driven invasive mucinous adenocarcinoma (IMA) is a tumour
 type the WHO~2021 classification recognises~\cite{who2021thoracic}
 but the ANORAK ontology does not include as an explicit category;
@@ -1929,19 +1820,23 @@ unrepresentable as a single basis vector.
 The schema can still encode IMA, however, as a logical AND of two
 existing channels: \emph{lepidic} and \emph{solid} both fire on
 the same slide.
-A linear-concatenation head (PI-ABMIL) cannot represent this AND
-($w_l p_l + w_s p_s \neq p_l \cdot p_s$), so PI-ABMIL collapses on
-KRAS ($\Delta = -0.017$ vs.\ B2; Table~\ref{tab:p_vs_b2}).
-FC-MIL's Choquet integral, which has 15 trainable pairwise
-interaction indices in addition to 6 singleton masses (from which the per-pattern Shapley values follow),
+An additive read-out of the concatenated pattern vector (PI-ABMIL)
+cannot represent this AND
+($w_l p_l + w_s p_s \neq p_l \cdot p_s$), and PI-ABMIL falls below
+B2 on KRAS ($\Delta = -0.017$, not significant;
+Table~\ref{tab:p_vs_b2}).
+FC-MIL's Choquet branch, which has 15 trainable pairwise
+interaction indices in addition to 6 singleton masses,
 learns $I_{\,\mathrm{lepidic,\,solid}} = +0.032$ (the largest of
-the 15 pairs) and recovers the top KRAS AUROC ($0.609$;
+the 15 pairs) and reaches the top KRAS AUROC ($0.609$, numerically
+on par with B2 at $0.607$, $p = 0.92$;
 Section~\ref{sec:eval:interp:choquet}, bottom panel of
 Figure~\ref{fig:kras_lepidic_solid_proxy}).
-This is the only case in the book where a pattern interaction
-recovers discriminative signal that no embedding-only architecture
-extracts; the architectural consequences (and how the same
-mechanism explains the B3 and B1 ablations) are detailed in
+KRAS is therefore not a gene that the embedding fails to read; it
+is the only case in the book where a pattern interaction offers a
+second, interpretable route to the same discriminative level.
+The architectural consequences (and how the same mechanism
+explains the B3 and B1 ablations) are detailed in
 Finding~4 (Section~\ref{sec:eval:mutation:finding4},
 Figure~\ref{fig:kras_two_routes}).
 
@@ -1980,8 +1875,8 @@ for label-space mismatch (STK11), adding a different modality for
 the no-morphological-projection case (KEAP1; e.g.\ multi-omics
 fusion), or acquiring more positive examples for collapse-to-prior
 (RBM10);
-Regime C is fixed by replacing the additive head with a cross-term
-aggregator, which is exactly what FC-MIL's Choquet integral does
+Regime C is addressed by adding a cross-term aggregator alongside
+the additive head, which is what FC-MIL's Choquet branch does
 (Finding~6, Section~\ref{sec:eval:mutation:finding6}).
 The taxonomy is therefore the \emph{ontology-coverage}
 contribution of the book (RQ2(ii), Section~\ref{sec:eval:rq2}):
@@ -2012,9 +1907,11 @@ In the figure, the three regimes are as follows.
     mutated slides; Figure~\ref{fig:rbm10_cleanest_null}).
     \textbf{Regime~C: cross-term in label space} (right, blue):
     the signal is a logical AND of two existing channels and
-    requires a cross-term aggregator (Choquet integral) to be
-    read; KRAS reaches $P = 0.965$ via the lepidic--solid
-    co-presence that proxies the missing IMA class
+    requires a cross-term aggregator (Choquet-type) to be
+    read through the pattern stream; the KRAS representative slide
+    reaches $P = 0.965$ via the lepidic--solid co-presence that
+    proxies the missing IMA class (slide-level reading in
+    Chapter~\ref{book:interpretability})
     (Figures~\ref{fig:kras_lepidic_solid_proxy},~\ref{fig:kras_mu_subset_lattice}).
 The bottom band reports the cohort-level verdict at the AUROC
     $0.70$ threshold of Hosmer and Lemeshow~\cite{hosmer2000applied}
@@ -2081,9 +1978,9 @@ RBM10 & 0.640 & 0.623 & $+$0.017 & Fuzzy \\
 \end{table}
 
 \textbf{All six deltas are sub-significant.}
-None of the values in Table~\ref{tab:fuzzy_vs_crisp} reaches the
-$d \approx 1.2$ MDE bound of a paired test with $K = 5$ folds
-(Section~\ref{sec:eval:limitations}).
+None of the values in Table~\ref{tab:fuzzy_vs_crisp} reaches
+significance in the fold-paired test ($|d_z| \geq 1.24$ with
+$K = 5$ folds; Section~\ref{sec:impl:mutation:benchmark}).
 On its own the table cannot distinguish encoding effects from
 fold-variance noise; what it does reveal is that under an additive
 head (PI-ABMIL's concatenation) the soft and hard encodings are
@@ -2098,15 +1995,17 @@ Within concatenation, fuzzy and crisp tie at $-0.004$
 (Table~\ref{tab:fuzzy_vs_crisp}); under FC-MIL's Choquet
 aggregator the same fuzzy vector reaches $0.609$, the cohort top
 for KRAS (Table~\ref{tab:mutation_luad}).
-The soft entropy of the fuzzy encoding is what enables the
-Choquet branch to learn the graded interaction
+The graded tile-level probabilities give the Choquet branch a
+continuous co-activation signal from which it learns
 $I_{\,\mathrm{lepidic,\,solid}} = +0.032$
 (Section~\ref{sec:eval:mutation:finding2}; full architectural
-account in Finding~4); a one-hot vector zeros every cross-term
-except the diagonal, structurally preventing the same operator
-from finding the same signal.
-Soft encodings therefore carry information that an additive head
-discards, but only a cross-term consumer extracts it.
+account in Finding~4); with a one-hot vector a single tile can never
+express lepidic and solid at the same time, so the joint reading
+would have to be reconstructed from tile counts alone.
+FC-MIL was not run on the crisp encoding, so this remains a
+mechanistic argument rather than a measured contrast:
+soft encodings plausibly carry information that an additive head
+discards and a cross-term consumer can use.
 
 \textbf{The KEAP1 and RBM10 cohort lifts are not encoding
 evidence.}
@@ -2176,16 +2075,17 @@ Within an additive head the soft-vs-hard delta is only $-0.004$
 the encoding (Finding~3).
 
 \emph{Route~2 opens under Choquet aggregation.}
-FC-MIL replaces the additive head with a Choquet integral that
-has 15 trainable pairwise interaction indices $I_{kl}$, each
-firing only when both $p_k$ and $p_l$ are jointly high.
+FC-MIL adds to the additive embedding pathway a Choquet branch
+with 15 trainable pairwise interaction indices $I_{kl}$, each
+contributing only when patterns $k$ and $l$ are jointly present.
 The trained model learns $I_{\,\mathrm{lepidic,\,solid}} = +0.032$
-(Table~\ref{tab:choquet_interactions}) and recovers KRAS to
-$0.609$, above B2 (bottom strip of
+(Table~\ref{tab:choquet_interactions}) and reaches $0.609$ on KRAS,
+numerically on par with B2 ($0.607$, $p = 0.92$; bottom strip of
 Figure~\ref{fig:kras_two_routes}).
 The KRAS signal is therefore present in the embedding (B2 reaches
-$0.607$); the only architecture that can read it through the
-pattern stream is one with a cross-term head.
+$0.607$); what the cross-term branch adds is not accuracy but a
+route through the pattern stream that an additive head cannot
+take, and that is readable as a named pattern interaction.
 The full per-gene Choquet behaviour is mapped in Finding~6
 (Section~\ref{sec:eval:mutation:finding6};
 Figure~\ref{fig:choquet_regimes}).
@@ -2282,9 +2182,11 @@ Structural Taxonomy from a Different Angle}
 \label{sec:eval:mutation:finding5}
 
 B1 is the simplest possible white-box predictor for this task: an
-XGBoost classifier on the 6-d slide-level mean of pattern
-frequencies, with no within-slide attention, no fuzzy entropy, and
-no embedding channel.
+XGBoost classifier on seven slide-level features (the fraction of
+tiles assigned to each of the six patterns plus the Shannon entropy
+of that distribution; Eq.~\eqref{eq:xgboost_features}), with no
+within-slide attention, no soft tile-level probabilities, and no
+embedding channel.
 It asks \emph{``how much can a non-attention non-deep classifier
 do with only the average pattern composition of a slide?''}, a
 direct measurement of the discriminative content of the simplex
@@ -2316,10 +2218,10 @@ below random.}
 These two below-chance results are not B1 failure modes; they are
 B1 \emph{success at measuring the absence of signal in the
 simplex} for these genes, from a different angle than the
-per-slide ablation already used in Finding~2 (Regime~B): if a
-calibrated XGBoost on slide-level pattern frequencies cannot reach
-random, then any architecture downstream of the same pattern
-features is unlikely to find what is not there.
+per-slide ablation already used in Finding~2 (Regime~B): if an
+XGBoost classifier on slide-level pattern frequencies cannot reach
+random, the slide-level pattern composition carries no usable
+signal for these labels.
 The result is consistent with the no-morphological-projection
 diagnosis for KEAP1 and the collapse-to-prior diagnosis for RBM10,
 and it is reproduced by the Choquet branch behaviour in
@@ -2357,17 +2259,14 @@ Structural Taxonomy}
 \label{sec:eval:mutation:finding6}
 
 FC-MIL is the dual-pathway architecture: the same ABMIL encoder as
-B2 (operating on the 512-d CTransPath embedding), plus a parallel
-Choquet integral branch on the 6-d pattern probabilities with a
-21-parameter 2-additive fuzzy measure (6 singleton masses $m_k$,
-from which the Shapley values $\phi_k$ follow, and 15 pairwise
-interaction indices $I_{kl}$).
-Total trainable parameters $\sim 266\,000$.
+B2, plus a parallel Choquet-type branch on the 6-d pattern
+probabilities governed by a 2-additive fuzzy measure with 21
+effective parameters (Section~\ref{sec:impl:choquet}).
 The comparison FC-MIL vs.\ B2 isolates the contribution of the
 Choquet branch on top of the shared ABMIL encoder.
-At the cohort mean FC-MIL ($0.653$) is non-inferior to B2 ($0.658$)
-within fold variance ($\Delta = -0.005$, below the $d \approx 1.2$
-MDE bound; Section~\ref{sec:eval:limitations}); the per-gene
+At the cohort mean FC-MIL ($0.653$) and B2 ($0.658$) are
+statistically indistinguishable ($\Delta = -0.005$, not significant
+in the fold-paired test); the per-gene
 behaviour, however, splits into three behaviours that map directly
 onto the three Regimes of Finding~2.
 
@@ -2383,8 +2282,9 @@ in Findings~2 and~4, and the variance map confirms that it is
 Figure~\ref{fig:choquet_variance_map}
 ($\Delta\mathrm{AUROC} = +0.002$, $\Delta\sigma = -0.019$).
 This is the only gene in the cohort where the Choquet branch
-provides a non-trivial discriminative contribution beyond the
-shared embedding pathway.
+learns a stable, non-trivial interaction while keeping the AUROC
+on par with B2; the gain is mechanistic and interpretive rather
+than a measurable accuracy improvement.
 Per-slide effect: the global $I$ values modulate
 $P(\mathrm{mut})$ on each slide by an amount that depends on that
 slide's actual lepidic and solid memberships; $I = +0.032$ is a
@@ -2394,7 +2294,7 @@ not translate to a uniform per-slide change in $P(\mathrm{mut})$.
 \paragraph{Silent: TP53, EGFR (Regime~A of Finding~2).}
 The branch trains to a near-uniform fuzzy measure
 ($\phi_k \approx 1/6$ for all $k$, $|I_{kl}| \ll 0.1$), so the
-Choquet integral reduces to an additive weighted average and
+Choquet branch reduces to an additive weighted average and
 contributes no extra discriminative structure.
 The shared embedding pathway already saturates the morphological
 signal (Finding~2, Regime~A); $|\Delta\mathrm{AUROC}| \leq 0.017$
@@ -2417,8 +2317,8 @@ exploration:
   \item \emph{KEAP1 (spread).}
   KEAP1's no-morphological-projection diagnosis manifests as
   probability mass diffused across all six patterns rather than
-  concentrated in any pair, and the Choquet integral's
-  multiplicative inductive bias is therefore the wrong fit:
+  concentrated in any pair, and the cross-term inductive bias of
+  the Choquet branch is therefore the wrong fit:
   FC-MIL ($0.589$) is outperformed by both B2 ($0.597$) and
   PI-ABMIL ($0.610$;~Table~\ref{tab:mutation_luad}).
   KEAP1 sits near the origin of
@@ -2471,8 +2371,7 @@ single near-uniform fixed point), engaged-but-unproductive branches
 unstable subset).
 The two diagnostics together separate Regime~A from Regime~B at the
 parameter level, and confirm that the only gene where the Choquet
-branch operates as an active discriminative module is KRAS
-(Regime~C).
+branch operates as an active, stable module is KRAS (Regime~C).
 
 \begin{figure}[!tbp]
   \centering
@@ -2484,7 +2383,7 @@ branch operates as an active discriminative module is KRAS
     \emph{Left}: constructive (KRAS, Regime~C), the Choquet
     branch captures the lepidic$\times$solid IMA proxy
     ($I = +0.032$; Table~\ref{tab:choquet_interactions}) and FC-MIL
-    beats B2.
+    matches B2 (0.609 vs.\ 0.607, not significant).
     \emph{Centre}: engaged-but-unproductive sub-case ``spread''
     (KEAP1, Regime~B/no-morphological-projection), probability
     mass diffused across all six patterns, no pair to capture,
@@ -2515,16 +2414,17 @@ branch operates as an active discriminative module is KRAS
     \emph{lower-right} = constructive / productive\,+\,stable (KRAS);
     \emph{upper-right} = unstable exploration (RBM10);
     \emph{upper-left} = engagement without conversion (STK11);
-    \emph{lower-left} = silent / not engaged (TP53, EGFR; KEAP1
-    sits near the origin in the upper-left quadrant).}
+    \emph{lower-left} = silent / not engaged (TP53, EGFR).
+    KEAP1 sits near the origin, marginally inside the upper-left
+    quadrant.}
   \label{fig:choquet_variance_map}
 \end{figure}
 
 \paragraph{Control: the slide-level Choquet integral.}
 \label{sec:eval:mutation:choquet_control}
-Finding~6 attributes the KRAS gain of FC-MIL to the tile-level
-integral of Section~\ref{sec:impl:choquet:module}, which evaluates
-the co-presence term on sets of tiles.
+Finding~6 attributes the KRAS behaviour of FC-MIL to the tile-level
+Choquet-type aggregator of Section~\ref{sec:impl:choquet:module},
+which evaluates the co-presence term on sets of tiles.
 To test that attribution, a control module with the textbook
 scalar formulation of Equation~\ref{eq:choquet} was
 trained on the same 505 slides and the same folds: a normalised,
@@ -2551,7 +2451,7 @@ First, a monotone scalar function of the six slide-level fractions
 cannot carry more information than B1, so the textbook operator
 is the wrong domain for the co-presence term; the information FC-MIL
 extracts on KRAS is located at tile level, which is what the
-executed integral reads.
+executed aggregator reads.
 Second, the difference between the two protocols on identical
 models, $+0.02$ to $+0.11$ AUROC depending on the gene with no
 change in the ordering of any condition, is the measured size of
@@ -2661,8 +2561,8 @@ These results reflect the advantage of massive proprietary clinical data
 rather than a methodological superiority.
 No publicly available dataset exceeds $\sim$734 LUAD cases
 (Section~\ref{sec:uc:data_scarcity}); the performance gap is therefore
-structural and not closable within the scope of any study relying on
-public data.
+largely structural and unlikely to close within the scope of studies
+relying on public data alone.
 
 
 

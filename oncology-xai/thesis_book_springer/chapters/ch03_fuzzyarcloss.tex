@@ -24,7 +24,7 @@ The standard softmax cross-entropy loss classifies an embedding $\mathbf{x} \in 
 \mathcal{L}_{\text{CE}} = -\log \frac{e^{\mathbf{w}_y^\top \mathbf{x} + b_y}}{\sum_{k=1}^{K} e^{\mathbf{w}_k^\top \mathbf{x} + b_k}}.
 \end{equation}
 
-Angular margin losses reformulate this by normalising both the embedding and the weight vectors ($\|\mathbf{x}\| = 1$, $\|\mathbf{w}_k\| = 1$) and introducing a learnable scale parameter $s > 0$, so that the logit becomes $s \cos\theta_{k}$, where $\theta_k = \arccos(\mathbf{w}_k^\top \mathbf{x})$ is the angle between the embedding and the class prototype.
+Angular margin losses reformulate this by normalising both the embedding and the weight vectors ($\|\mathbf{x}\| = 1$, $\|\mathbf{w}_k\| = 1$) and introducing a fixed scale parameter $s > 0$, so that the logit becomes $s \cos\theta_{k}$, where $\theta_k = \arccos(\mathbf{w}_k^\top \mathbf{x})$ is the angle between the embedding and the class prototype.
 The key innovation is to add a \emph{margin} $m$ to the angle of the correct class during training, creating a stricter decision boundary.
 
 
@@ -36,12 +36,7 @@ The softmax cross-entropy of Equation~\ref{eq:softmax} is the only non-margin lo
 \textbf{(1) Softmax Cross-Entropy (CE).}
 The baseline loss in Equation~\ref{eq:softmax}.
 Two regularisers that are often used as stand-alone objectives, label smoothing~\cite{szegedy2016rethinking} and focal loss~\cite{lin2017focal}, are not evaluated as separate benchmark entries in this book; they enter the benchmark only as components of the FuzzyArcLoss training objective (Section~\ref{sec:bg:fuzzyarcloss_v2}), where the margin-modulated logits are passed through a weighted sum of a label-smoothing cross-entropy ($\epsilon = 0.1$) and a focal term ($\gamma = 2$, class-balanced $\alpha$).
-Label smoothing replaces the one-hot target $y_k \in \{0,1\}$ with $\tilde{y}_k = (1 - \epsilon)\,y_k + \epsilon / K$ and prevents overconfident predictions on small datasets; focal loss down-weights well-classified samples by the factor $(1 - p_y)^\gamma$,
-\begin{equation}
-\label{eq:focal}
-\mathcal{L}_{\text{Focal}} = -\alpha_y (1 - p_y)^\gamma \log p_y,
-\end{equation}
-so that learning concentrates on hard, typically minority-class, samples.
+Both components are defined in Section~\ref{sec:meth:pattern:combined_loss}.
 
 
 \subsection{Fixed Angular Margin Losses}
@@ -77,6 +72,7 @@ Introduces a multiplicative angular margin:
 \mathcal{L}_{\text{SphereFace}} = -\log \frac{e^{s \cos(m \cdot \theta_y)}}{e^{s \cos(m \cdot \theta_y)} + \sum_{k \neq y} e^{s \cos\theta_k}},
 \end{equation}
 where $m = 4$ (integer) is the multiplicative factor.
+As in the original training recipe, the implemented target logit blends $\cos(m\theta_y)$ with the plain cosine through an annealing weight $\lambda$ that decays from $1000$ to a floor of $5$, so that late in training about one sixth of the target logit comes from the multiplicative term.
 SphereFace's large margin ($4\times$ the angle) produces highly discriminative embeddings but is aggressive: it can destabilise training when applied to morphologically ambiguous samples in small datasets.
 
 \textbf{(5) SphereFace2}~\cite{wen2022sphereface2}.
@@ -98,7 +94,8 @@ They differ only in how the margin distorts the geometry during training.
 Adaptive losses modulate the margin based on some notion of difficulty, either at the class level or at the sample level.
 
 \textbf{(8) AdaptiveFace}~\cite{liu2019adaptiveface}.
-Assigns each class a margin that decreases with its training-set frequency, $m_k = \lambda \log\!\left(1 + e^{-\gamma n_k}\right)$ with $\lambda = 0.5$ and $\gamma = 0.1$, so that rare classes receive a gentler penalty than well-represented ones.
+Assigns each class a margin that decreases with its training-set frequency $n_k$, $m_k = \lambda \log\!\left(1 + e^{-\gamma n_k}\right)$ with $\lambda = 0.5$ and $\gamma = 0.1$, so that rare classes receive a larger margin than well-represented ones.
+With the training-set class counts of this benchmark (38--166 tiles per class) the resulting margins are small, at most about $0.011$ for the rarest class.
 While effective, AdaptiveFace operates at the \emph{class} level and treats all samples within a class uniformly.
 This limitation motivates the sample-level adaptation provided by fuzzy membership, as described in Section~\ref{sec:bg:fuzzy_margin}.
 
@@ -193,46 +190,28 @@ FuzzyArcLoss V1, as published in~\cite{lima2025fuzzy}, introduces the simplest f
 \end{equation}
 where $\theta_y$ is the angle between the embedding and the prototype of its true class, $s$ is the logit scale, $m$ is the base angular margin and $\tau$ is the threshold that delimits the range in which the adjustment is applied ($\tau = 0.5$ in the benchmark of Section~\ref{sec:eval:pattern}).
 For confident samples ($|\cos\theta_i| \geq \tau$) the margin is \emph{relaxed} in proportion to the certainty $|\cos\theta_i|$; for uncertain samples ($|\cos\theta_i| < \tau$) the \emph{full} margin $m$ is applied, exactly as in ArcFace.
-V1 therefore applies the strictest margin to the least confident samples, a design that suits face recognition (where low-confidence samples are typically mislabelled or low-quality images that benefit from aggressive separation) but that, as Section~\ref{sec:meth:pattern:fuzzyv2} argues, is inverted for histological boundary tiles whose ground truth is itself ambiguous.
-This motivates the piecewise, confidence-increasing formulation of V2.
-Two V1 configurations are benchmarked: \textbf{(9) V1 (CE)}, trained with plain cross-entropy as in the original publication~\cite{lima2025fuzzy}, and \textbf{(10) V1 (LS+Focal)}, trained with the label-smoothing/focal objective that all later variants share, so that the effect of the objective can be separated from the effect of the membership function.
+V1 therefore applies the strictest margin to the least confident samples; V2 inverts this behaviour for histological boundary tiles, for the reasons given in Section~\ref{sec:meth:pattern:fuzzyv2:inversion}.
+Two V1 configurations are benchmarked: \textbf{(9) V1 (CE)}, trained with plain cross-entropy as in the original publication~\cite{lima2025fuzzy}, and \textbf{(10) V1 (LS+Focal)}, trained with the label-smoothing/focal objective that all subsequent fuzzy variants except~(11) share, so that the effect of the objective can be separated from the effect of the membership function.
 
 
 \subsection{FuzzyArcLoss V2: Sample-Adaptive Fuzzy Margins}
 \label{sec:bg:fuzzyarcloss_v2}
 
 FuzzyArcLoss V2 introduces a per-sample fuzzy membership coefficient $\mu_i \in [0, 1]$ that controls the effective angular margin applied to sample $i$.
-The membership is computed as a piecewise function of the cosine similarity between the embedding $\mathbf{x}_i$ and the correct class prototype $\mathbf{w}_y$:
-\begin{equation}
-\label{eq:fuzzy_membership}
-\mu_i = \begin{cases}
-0.8 + 0.2\,|\cos\theta_i| & \text{if } |\cos\theta_i| \geq \tau \\
-0.3 + 0.4\,|\cos\theta_i| & \text{if } |\cos\theta_i| < \tau
-\end{cases},
-\end{equation}
-where $\tau$ is a fixed threshold separating high-confidence from low-confidence membership bands.
-
-Rather than multiplying the margin directly, $\mu_i$ is used to \emph{interpolate} between the ArcFace-transformed target logit $\phi_i = \cos(\theta_y + m)$ and the margin-free cosine $c_i = \cos\theta_y$:
-\begin{equation}
-\label{eq:fuzzyarcloss_v2}
-\tilde{z}_{y,i} = \mu_i \, \phi_i + (1 - \mu_i) \, c_i.
-\end{equation}
-The resulting logits are scaled by $s$ and passed through a combined loss comprising label-smoothing cross-entropy and focal loss~\cite{lin2017focal} (detailed in Section~\ref{sec:meth:pattern:fuzzyv2}).
-
-\textbf{Interpretation:} For high-confidence samples ($|\cos\theta_i| \geq \tau$), the membership approaches $\mu \approx 0.8$--$1.0$, and $\tilde{z}_{y,i} \approx \phi_i$: nearly the full ArcFace margin is applied, enforcing tight angular separation.
-For low-confidence samples ($|\cos\theta_i| < \tau$), the membership drops to $\mu \approx 0.3$--$0.5$, and the target logit shifts toward $c_i$, effectively reducing the margin and allowing the model to tolerate uncertainty at morphological boundaries.
-This behaviour is analogous to a fuzzy membership function that grades each sample's belonging to the ``confidently classifiable'' set, modulating the loss geometry accordingly.
+The membership is a piecewise linear function of the cosine similarity between the embedding $\mathbf{x}_i$ and the correct class prototype $\mathbf{w}_y$, with a threshold $\tau$ separating a high-confidence band ($\mu_i \in [0.8, 1.0]$) from a low-confidence band ($\mu_i$ roughly $0.3$--$0.5$); it is given in Equation~\ref{eq:membership_v2}.
+Rather than multiplying the margin directly, $\mu_i$ \emph{interpolates} between the ArcFace target logit $\cos(\theta_y + m)$ and the margin-free cosine $\cos\theta_y$ (Equation~\ref{eq:fuzzyarcloss_v2_method}), so that confident samples receive nearly the full ArcFace margin and ambiguous samples a reduced one.
+The resulting logits are scaled by $s$ and passed through a combined loss comprising label-smoothing cross-entropy and focal loss~\cite{lin2017focal}.
+The full formulation, its fuzzy-set interpretation and its gradient are developed in Section~\ref{sec:meth:pattern:fuzzyv2}.
 
 Three variants of FuzzyArcLoss V2 are evaluated in the benchmark:
 
-\textbf{(11) FuzzyArcLoss V2 (CE):} the membership of Equation~\ref{eq:fuzzy_membership} with default hyperparameters $s = 30$, $m = 0.5$, $\tau = 0.5$ and plain cross-entropy; it isolates the contribution of the piecewise membership from that of the training objective.
+\textbf{(11) FuzzyArcLoss V2 (CE):} the membership of Equation~\ref{eq:membership_v2} with default hyperparameters $s = 30$, $m = 0.5$, $\tau = 0.5$ and plain cross-entropy; it isolates the contribution of the piecewise membership from that of the training objective.
 
 \textbf{(12) FuzzyArcLoss V2 (Optuna):} the full V2 objective (label-smoothing cross-entropy plus focal term) with Bayesian-optimised hyperparameters $s = 46.1$, $m = 0.518$, $\tau = 0.448$, identified by Optuna~\cite{akiba2019optuna} over 50 trials (Section~\ref{sec:meth:pattern:optuna}).
-This is the configuration referred to as FuzzyArcLoss~V2 throughout the book.
-The notably high scale ($s = 46$ versus the default $s = 30$) is interpretable through the fuzzy lens: V2's adaptive membership acts as a ``safety valve'' that softens the margin for uncertain samples, allowing the model to tolerate a more aggressive global scale without training instability.
+This is the configuration referred to as FuzzyArcLoss~V2 throughout the book; the interpretation of its high scale is discussed in Section~\ref{sec:meth:pattern:optuna}.
 
-\textbf{(13) FuzzyArcLoss V2 ClassParams:} extends V2 with per-class threshold, margin and scale parameters $(\tau_k, m_k, s_k)$, allowing each of the six histological classes to define its own margin geometry (gentler margins for the harder micropapillary and papillary classes, more aggressive ones for acinar and solid).
-This variant was included in the single-run screening of all 18 losses (Table~\ref{tab:singlerun_all18}, rank~6) but excluded from the 15-run K-fold evaluation because the per-class parameterisation is conceptually subsumed by the Optuna-tuned global V2.
+\textbf{(13) FuzzyArcLoss V2 ClassParams:} extends V2 with per-class threshold, margin and scale parameters $(\tau_k, m_k, s_k)$, allowing each of the six histological classes to define its own margin geometry (gentler margins for the harder cribriform, micropapillary and papillary classes, more aggressive ones for lepidic, solid and acinar; Section~\ref{sec:meth:pattern:classparams}).
+This variant was included in the single-run screening of all 18 losses (Table~\ref{tab:singlerun_all18}, rank~6) but not carried into the 15-run K-fold evaluation, for the reasons given in Section~\ref{sec:eval:pattern:singlerun}.
 
 
 \subsection{FuzzyArcLoss V3: Alternative Uncertainty Measures and SubCenters}
@@ -247,18 +226,13 @@ Both measure ambiguity from the whole class distribution rather than from the ta
 
 \textbf{Sub-centers.}
 \textbf{(16) V3 SubCenters (Optuna)} keeps the V2 membership but maintains $C$ sub-center prototypes per class, each representing a morphological sub-cluster.
-The cosine similarity for class $k$ is computed against the nearest sub-center:
-\begin{equation}
-\label{eq:subcenter}
-\cos\theta_k^{*} = \max_{c=1}^{C} \mathbf{w}_{k,c}^\top \mathbf{x},
-\end{equation}
-and the fuzzy margin modulation is applied to $\theta_k^{*}$.
-With $C = 4$ sub-centers (Optuna-tuned, together with $s = 39.0$, $m = 0.557$, $\tau = 0.454$) and $K = 6$ classes, V3 must learn $6 \times 4 \times 512 = 12{,}288$ prototype parameters, a substantially larger parameter count that can lead to overfitting when the number of training samples per class is small (approximately 85 samples per class in the Zenodo dataset used in this book).
+The cosine similarity for class $k$ is computed against the nearest sub-center (Equation~\ref{eq:subcenter_method}), and the fuzzy margin modulation is applied to the resulting angle.
+The configuration uses $C = 4$ sub-centers, tuned by Optuna together with $s = 39.0$, $m = 0.557$, $\tau = 0.454$; its parameter cost is discussed in Section~\ref{sec:meth:pattern:fuzzyv3}.
 
 \textbf{Combined variants.}
 \textbf{(17) V2.5 SubCenters} combines the V2 membership with $C = 3$ sub-centers at default hyperparameters, and \textbf{(18) V2.5 ClassParams} adds class-specific $(\tau_k, m_k, s_k)$ on top of V2.5.
 
-Empirically, V2 outperformed V3 SubCenters in the K-fold evaluation (92.31\% vs 91.79\% macro-F1), consistent with the principle that simpler models generalise better under data scarcity.
+In the K-fold evaluation V2 scored slightly higher than V3 SubCenters (92.31\% vs 91.79\% macro-F1, not statistically significant; Table~\ref{tab:pattern_stats}).
 The membership principle itself is \emph{loss-agnostic}: because $\mu_i$ only acts on the target logit, the same modulation could be applied to any margin-based loss (CosFace, SphereFace); such extensions were not part of the benchmark of this book.
 
 
@@ -273,6 +247,7 @@ All variants share the same CTransPath backbone, projection head, training proto
 \small
 \caption{All 18 loss function variants evaluated in the pattern classification benchmark (Section~\ref{sec:eval:pattern}).
 Hyperparameters are those of the executed ablation run; ``LS+Focal'' denotes the label-smoothing ($\epsilon = 0.1$) plus focal ($\gamma = 2$, class-balanced $\alpha$) training objective, ``CE'' plain cross-entropy.
+The eight non-fuzzy baselines (rows 1--8) and rows 9 and 11 use plain cross-entropy; all other fuzzy variants (rows 10 and 12--18) use LS+Focal.
 Variants marked $\bigstar$ were selected for the K-fold evaluation after single-run screening.}
 \label{tab:loss_variants_bg}
 \begin{tabularx}{\textwidth}{@{}r l l >{\raggedright\arraybackslash}X@{}}
@@ -314,8 +289,7 @@ Angular margin losses are governed by three primary hyperparameters:
     \item \textbf{Threshold} $\tau$ (FuzzyArcLoss only): the cosine similarity boundary between the high-confidence and low-confidence membership bands.
 \end{itemize}
 
-In this book, Optuna~\cite{akiba2019optuna} Bayesian hyperparameter optimisation identified $s = 46.1$, $m = 0.518$, and $\tau = 0.448$ as optimal for FuzzyArcLoss V2.
-The optimal margin $m^* = 0.518$ is close to the ArcFace default ($m = 0.5$), confirming that the modulation mechanism (not the raw margin magnitude) is the source of V2's advantage.
+The values selected for FuzzyArcLoss~V2 by Bayesian optimisation, and their interpretation, are reported in Section~\ref{sec:meth:pattern:optuna}.
 
 %% FROM THESIS Section 4.2: Artefact 1: FuzzyArcLoss V2 for Pattern Classification
 % ============================================================================
@@ -349,12 +323,7 @@ and $\theta_k = \arccos(\cos\theta_k) \in [0, \pi]$ is the angular distance.
 \subsection{Baseline: Standard ArcFace}
 \label{sec:meth:pattern:arcface}
 
-The standard ArcFace loss~\cite{deng2019arcface} introduces a fixed angular margin $m > 0$ to the angle of the correct class $y$:
-\begin{equation}
-\label{eq:arcface_method}
-\mathcal{L}_{\text{ArcFace}} = -\log \frac{e^{s \cos(\theta_y + m)}}{e^{s \cos(\theta_y + m)} + \sum_{k \neq y} e^{s \cos\theta_k}},
-\end{equation}
-where $s > 0$ is the scale parameter that controls the concentration of the softmax distribution.
+The standard ArcFace loss~\cite{deng2019arcface} (Equation~\ref{eq:arcface}) introduces a fixed angular margin $m > 0$ to the angle of the correct class $y$, with a scale parameter $s > 0$ that controls the concentration of the softmax distribution.
 
 The margin $m$ has a geometric interpretation: during training, the decision boundary between class $y$ and any other class $k$ requires the embedding to satisfy $\theta_y + m < \theta_k$ rather than just $\theta_y < \theta_k$.
 This stricter condition forces embeddings to cluster more tightly around their class prototypes, producing more discriminative representations.
@@ -363,7 +332,7 @@ This stricter condition forces embeddings to cluster more tightly around their c
 ArcFace applies the same margin $m$ to all training samples, regardless of their classification difficulty.
 For tiles that clearly exhibit a single pattern (e.g., a tile with dense solid sheets and no glandular structures), the fixed margin is appropriate and encourages tight clustering.
 For tiles at morphological boundaries (e.g., a region transitioning from acinar to papillary, where residual glandular lumina coexist with emergent papillary projections), the fixed margin forces the model to make a confident assignment to one class.
-On a small dataset ($\sim$600 tiles), this can cause the model to memorise the label of ambiguous samples rather than learning a smooth decision boundary, leading to overfitting and degraded generalisation.
+On a small dataset (637 annotated tiles), this can cause the model to memorise the label of ambiguous samples rather than learning a smooth decision boundary, leading to overfitting and degraded generalisation.
 
 \subsection{FuzzyArcLoss V2: Fuzzy Membership Modulation}
 \label{sec:meth:pattern:fuzzyv2}
@@ -390,7 +359,7 @@ The threshold $\tau$ defines the crossover point between two membership bands:
 \begin{itemize}
     \item \textbf{High-confidence band} ($|\cos\theta_i| \geq \tau$): The embedding is already close to its class prototype. The membership $\mu_i \in [0.8, 1.0]$ is high, and nearly the full margin is applied. This band corresponds to tiles with unambiguous morphology (clear solid sheets, well-formed acini, or classic lepidic growth) where enforcing angular separation is both safe and beneficial.
 
-    \item \textbf{Low-confidence band} ($|\cos\theta_i| < \tau$): The embedding is distant from all prototypes, indicating morphological ambiguity. The membership $\mu_i \in [0.3,\, 0.3 + 0.4\tau)$, i.e.\ roughly $0.3$--$0.5$ at the optimised $\tau$, is reduced, and only a fraction of the margin is applied. This band corresponds to tiles at pattern boundaries or with mixed features, where forcing angular separation would introduce label noise into the gradient signal.
+    \item \textbf{Low-confidence band} ($|\cos\theta_i| < \tau$): The embedding is distant from its own class prototype, indicating morphological ambiguity. The membership $\mu_i \in [0.3,\, 0.3 + 0.4\tau)$, i.e.\ roughly $0.3$--$0.5$ at the optimised $\tau$, is reduced, and only a fraction of the margin is applied. This band corresponds to tiles at pattern boundaries or with mixed features, where forcing angular separation would introduce label noise into the gradient signal.
 \end{itemize}
 
 \paragraph{Rationale for the coefficient values.}
@@ -447,9 +416,10 @@ Equation~\ref{eq:gradient} is proportional to
 $\frac{\partial \mu_i}{\partial c_i}$, which equals $b_H = 0.2$
 in the high-confidence band and $b_L = 0.4$ in the
 low-confidence band.
-Making $b_L = 2 \times b_H$ produces a gradient correction that is
-\emph{exactly twice as large} for ambiguous samples as for
-confident ones.
+Making $b_L = 2 \times b_H$ doubles this derivative, and hence the
+weight of the adaptive correction term, for ambiguous samples
+relative to confident ones (the term also scales with
+$\phi_i - c_i$, so the correction itself is not exactly doubled).
 This doubled sensitivity creates a smoother optimisation landscape
 precisely at morphological boundaries, the regions where
 inter-observer agreement among pathologists is
@@ -460,11 +430,11 @@ sensitivity between bands, eliminating the benefit of the
 piecewise design.
 A factor of~3 ($b_L = 0.6$) would raise the maximum membership
 in the low band to $0.3 + 0.6 \times \tau = 0.57$ (with
-$\tau = 0.448$), approaching the high-band floor of $0.89$ and
-eroding the gap between bands.
-The factor of~2 is the largest integer multiplier that maintains
-a clear separation (gap of $0.41$ at $\tau$) between the two
-membership bands.
+$\tau = 0.448$), approaching the lowest high-band membership
+($0.8 + 0.2\tau \approx 0.89$) and eroding the gap between bands.
+The factor of~2 doubles the sensitivity while keeping a clear
+separation between the two membership bands (a gap of $0.41$ at
+$\tau$, against $0.32$ for a factor of~3).
 
 Table~\ref{tab:coeff_derivation} summarises the derivation and
 Figure~\ref{fig:coeff_rationale} visualises the three design
@@ -514,7 +484,7 @@ $b_L$ & 0.4 & Principle~3: $b_L = 2 b_H$ &
     $b_L = 3 b_H$ erodes the gap between bands (teal dashed).
     \textbf{(c)}~Gradient sensitivity
     $\partial \mu_i / \partial c_i$ showing Principle~3: the chosen
-    design (purple) produces exactly $2\times$ the gradient correction
+    design (purple) doubles the slope $\partial \mu_i / \partial c_i$
     for ambiguous tiles (red region) compared to confident ones (green
     region), creating a smoother optimisation landscape at
     morphological pattern boundaries.}
@@ -529,11 +499,12 @@ A sensitivity analysis varying $a_H \in \{0.7, 0.8, 0.9\}$ and
 $b_L / b_H \in \{1, 2, 3\}$ is identified as short-term future
 work (Section~\ref{sec:disc:future:short}).
 The current configuration achieves 92.31\% macro-F1
-($p = 0.001$ vs SphereFace, Cohen's $d = 1.00$), demonstrating
+($p = 0.0011$ vs SphereFace, Cohen's $d = 1.00$), indicating
 that the principled design is effective even without exhaustive
 coefficient tuning.
 
 \paragraph{Inversion relative to FuzzyArcLoss V1.}
+\label{sec:meth:pattern:fuzzyv2:inversion}
 A critical difference from V1~\cite{lima2025fuzzy} is that V2
 \emph{inverts} the relationship between confidence and margin.
 V1 assigns $\mu = 1$ (full margin) to uncertain samples and
@@ -549,12 +520,14 @@ Applying full margin to these tiles forces the model to memorise
 the pathologist's arbitrary label rather than learning the
 underlying continuous morphological spectrum.
 V2's inversion (gentle margins for ambiguous tiles, strong
-margins for confident ones) respects this biological gradience
-and was empirically validated in the single-run screening of
-Section~\ref{sec:eval:pattern:singlerun} (V2: 93.95\% vs V1: 92.41\%
-macro-F1 with plain cross-entropy, and 91.98\% with the LS+Focal
-objective; Table~\ref{tab:singlerun_all18}). V1 was not carried into
-the 15-run K-fold protocol.
+margins for confident ones) respects this biological gradience.
+In the single-run screening of
+Section~\ref{sec:eval:pattern:singlerun} (Table~\ref{tab:singlerun_all18}),
+the tuned V2 outperforms V1 under the shared LS+Focal objective
+(93.95\% vs 91.98\% macro-F1, although V2 also benefits from its
+Optuna-tuned scale), whereas with plain cross-entropy and default
+hyperparameters the two are practically tied (V2: 92.45\%, V1: 92.41\%).
+V1 was not carried into the 15-run K-fold protocol.
 
 \subsubsection{Modulated Target Logit}
 
@@ -595,6 +568,7 @@ The threshold $\tau = 0.448$ (Optuna-optimised) separates the high-confidence ba
 \end{figure}
 
 \subsubsection{Combined Loss Function}
+\label{sec:meth:pattern:combined_loss}
 
 The final logits are scaled by $s$ and passed through a combined loss
 that includes label smoothing cross-entropy and focal
@@ -615,11 +589,12 @@ histopathological datasets:
 \textbf{Label smoothing}~\cite{szegedy2016rethinking}
 replaces the hard one-hot target
 $\mathbf{y} = [0, 1, 0, 0, 0, 0]$ with a softened distribution
-$\tilde{\mathbf{y}} = [\tfrac{\epsilon}{K},\;
-1 - \epsilon + \tfrac{\epsilon}{K},\;
-\tfrac{\epsilon}{K}, \ldots]$,
+$\tilde{\mathbf{y}} = [\tfrac{\epsilon}{K-1},\;
+1 - \epsilon,\;
+\tfrac{\epsilon}{K-1}, \ldots]$,
 where $K = 6$ is the number of pattern classes and $\epsilon$ is
-the smoothing strength.
+the smoothing strength (with $\epsilon = 0.1$, the correct class
+receives $0.90$ and each other class $0.02$).
 This prevents the model from producing overconfident predictions
 that would otherwise lead to poorly calibrated probability vectors
 downstream, particularly important because these probabilities
@@ -628,16 +603,22 @@ $\mathbf{p}_i \in \Delta^5$ consumed by Artefacts~2 and~3.
 
 \textbf{Focal loss}~\cite{lin2017focal}
 (focusing parameter $\gamma$) modulates the
-per-sample loss by the factor $(1 - p_y)^\gamma$, where $p_y$ is
-the predicted probability for the correct class.
+per-sample loss by the factor $(1 - p_y)^\gamma$,
+\begin{equation}
+\label{eq:focal}
+\mathcal{L}_{\text{focal}} = -\alpha_y (1 - p_y)^\gamma \log p_y,
+\end{equation}
+where $p_y$ is the predicted probability for the correct class and
+$\alpha_y$ a class-balancing weight.
 For well-classified samples ($p_y$ close to 1), the modulating factor
 is small (close to 0) and the per-sample loss is heavily
 down-weighted; for misclassified samples ($p_y$ close to 0) the
 factor remains close to 1 and the loss is essentially unattenuated.
 This asymmetry concentrates the learning signal on hard examples,
-which in the Zenodo--ANORAK dataset~\cite{anorak2024}
+which in the ANORAK dataset~\cite{anorak2024}
 disproportionately belong to the minority cribriform and
-micropapillary classes (55 training tiles each, 10.8\%).
+micropapillary classes (38 and 46 of the 509 training tiles,
+7.5\% and 9.0\%, in the executed split).
 
 \textbf{Complementarity with FuzzyArcLoss~V2.}
 The three mechanisms operate at different levels and are
@@ -669,7 +650,7 @@ and combined effects of the two loss components.
     \textbf{(a)}~Target distribution for an acinar tile: the one-hot
     target (blue, correct class $= 1.0$) is softened by label smoothing
     ($\epsilon = 0.1$) to a distribution where the correct class
-    receives $0.917$ and each incorrect class receives $0.017$ (red).
+    receives $0.90$ and each incorrect class receives $0.02$ (red).
     \textbf{(b)}~Loss curves as a function of the predicted probability
     $p_y$ for the correct class: standard CE (grey dashed),
     label-smoothed CE (blue), focal loss (red), and the combined loss
@@ -756,17 +737,16 @@ The three resulting components have distinct roles:
     ambiguous samples.
     Crucially, $\frac{\partial \mu_i}{\partial c_i} = 0.4$ in the
     low-confidence band versus $0.2$ in the high-confidence band,
-    so the adaptive correction is \emph{twice as large} for the samples
-    that need it most.
+    so the adaptive correction carries \emph{twice the weight} for the
+    samples that need it most.
 \end{itemize}
 
 Figure~\ref{fig:gradient_decomposition} visualises the three terms,
 the total gradient comparison with standard ArcFace, and the effective
 margin strength across the confidence spectrum.
 The shaded area in panel~(b) quantifies the gradient reduction that
-FuzzyArcLoss~V2 provides for low-confidence samples, the ``safety
-valve'' that permits the aggressive Optuna-optimised scale
-$s = 46.1$ without training instability.
+FuzzyArcLoss~V2 provides for low-confidence samples (the ``safety
+valve'' discussed in Section~\ref{sec:meth:pattern:optuna}).
 
 \begin{figure}[!tp]
 \centering
@@ -778,9 +758,10 @@ $s = 46.1$ without training instability.
     $c_i = \cos\theta_{y_i}$:
     term~(i) is the ArcFace contribution scaled by $\mu_i$ (blue);
     term~(ii) is the direct cosine contribution (green);
-    term~(iii) is the adaptive correction (red), which is twice as
-    large in the low-confidence band (red shading, $0.4$)
-    as in the high-confidence band (green shading, $0.2$).
+    term~(iii) is the adaptive correction (red), whose slope
+    $\partial \mu_i / \partial c_i$ is twice as large in the
+    low-confidence band (red shading, $0.4$) as in the
+    high-confidence band (green shading, $0.2$).
     \textbf{(b)}~Total gradient: FuzzyArcLoss~V2 (purple) produces
     a consistently reduced gradient relative to standard ArcFace
     (grey dashed) for low-confidence samples, preventing gradient
@@ -802,7 +783,7 @@ Table~\ref{tab:margin_comparison} compares FuzzyArcLoss~V2 with related adaptive
 \begin{table}[ht!]
 \centering
 \small
-\caption{Comparison of margin modulation strategies. $\cos\theta_y$ denotes the cosine similarity to the correct class. $\bar{c}_k$ is the class-level average difficulty in AdaptiveFace.}
+\caption{Comparison of margin modulation strategies. $\cos\theta_y$ denotes the cosine similarity to the correct class. $n_k$ is the training-set frequency of class $k$ in AdaptiveFace.}
 \label{tab:margin_comparison}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llll@{}}
@@ -812,8 +793,8 @@ Table~\ref{tab:margin_comparison} compares FuzzyArcLoss~V2 with related adaptive
 ArcFace~\cite{deng2019arcface} & Fixed additive & None & -- \\
 CosFace~\cite{wang2018cosface} & Fixed cosine & None & -- \\
 SphereFace~\cite{liu2017sphereface} & Fixed multiplicative & None & -- \\
-AdaptiveFace~\cite{liu2019adaptiveface} & Class-adaptive & Per class & $\bar{c}_k$ (class difficulty) \\
-CurricularFace~\cite{huang2020curricularface} & Curriculum-adaptive & Per sample & $t$ (EMA of $\cos\theta_y$) + sample $\cos\theta_j$ \\
+AdaptiveFace~\cite{liu2019adaptiveface} & Class-adaptive & Per class & $n_k$ (class frequency) \\
+CurricularFace~\cite{huang2020curricularface} & Curriculum-adaptive & Global $t$ + per-sample negatives & $t$ (EMA of $\cos\theta_y$) + sample $\cos\theta_j$ \\
 \textbf{FuzzyArcLoss V2} & \textbf{Fuzzy interpolation} & \textbf{Per sample} & $\mu(\cos\theta_y)$ (confidence) \\
 \bottomrule
 \end{tabular}}
@@ -821,7 +802,7 @@ CurricularFace~\cite{huang2020curricularface} & Curriculum-adaptive & Per sample
 
 FuzzyArcLoss~V2 is distinguished by its \emph{sample-level, confidence-based} modulation through an explicit fuzzy membership function that interpolates between the full ArcFace logit and the margin-free cosine (Equation~\ref{eq:fuzzyarcloss_v2_method}).
 AdaptiveFace~\cite{liu2019adaptiveface} adjusts margins per class but treats all samples within a class uniformly.
-CurricularFace~\cite{huang2020curricularface} is also per-sample, but it modulates \emph{negative-class} logits based on an adaptive threshold $t$ (an exponential moving average of target cosine) that evolves during training; the target-class margin itself remains fixed at $m$.
+CurricularFace~\cite{huang2020curricularface} re-weights hard negative logits sample by sample, but through a batch-shared adaptive threshold $t$ (an exponential moving average of target cosine) that evolves during training; the target-class margin itself remains fixed at $m$.
 In contrast, FuzzyArcLoss~V2 modulates the \emph{target-class} logit directly via the fuzzy membership $\mu_i$, which is a deterministic function of instantaneous classification confidence and requires no running statistics.
 This produces a margin that varies both across samples and across
 training epochs as the model improves.
@@ -829,19 +810,15 @@ training epochs as the model improves.
 \paragraph{Excluded methods and scope justification.}
 Three fixed-margin methods from the face recognition literature
 that are part of the 18-loss single-run screening, VPL~\cite{deng2021vpl}
-(virtual prototype learning, per-class), SphereFace2~\cite{wen2022sphereface2}
-(improved multiplicative margin, fixed), and
-UniFace~\cite{zhou2023uniface} (unified normalisation, per-class),
+(virtual prototype learning), SphereFace2~\cite{wen2022sphereface2}
+(softened multiplicative margin), and
+UniFace~\cite{zhou2023uniface} (uniform margin with learnable per-class temperature),
 were not carried into the K-fold evaluation.
-All three underperformed FuzzyArcLoss~V2 by substantial margins in
-the screening: VPL ranked 13th (91.38\% F1), SphereFace2 ranked 15th
-(90.89\%), and UniFace ranked last (89.08\%), compared to V2's
-93.95\% (differences of 2.6--4.9~pp, well beyond the 0.8~pp that one
-test tile is worth on the 128-tile split and beyond the 2.0--2.5~pp
-fold-to-fold standard deviation of the K-fold protocol).
-Because these gaps exceed the fold-to-fold variation, these methods
-were excluded from the computationally expensive 15-run K-fold
-evaluation (Section~\ref{sec:meth:eval:cv}).
+They ranked 13th (VPL, 91.38\% macro-F1), 15th (SphereFace2, 90.89\%)
+and 18th (UniFace, 89.08\%) in the screening, and are margin variants
+already represented in the K-fold benchmark by ArcFace and SphereFace;
+the selection criterion is given in
+Section~\ref{sec:eval:pattern:singlerun}.
 
 CurricularFace~\cite{huang2020curricularface} is the closest
 literature comparator and was deliberately deferred rather than
@@ -869,7 +846,7 @@ on hard samples, whereas V2 progressively \emph{relaxes} it.
 \emph{Second}, treating CurricularFace as ``the per-sample
 adaptive baseline'' overstates the alignment.
 The per-sample modulation in CurricularFace acts only through the
-fixed EMA coefficient $t$ shared by all samples in a batch; this
+EMA coefficient $t$ shared by all samples in a batch; this
 is qualitatively different from V2's pathway, where each sample
 sees a margin shaped by its own membership value (compare the
 modulation-signal column of Table~\ref{tab:margin_comparison}).
@@ -899,7 +876,8 @@ The cosine similarity for class $k$ is computed against the nearest sub-center:
 and the fuzzy membership modulation is applied to the resulting angle $\theta_k^{*}$.
 
 With $C = 4$ sub-centers, V3 requires $K \times C \times d = 6 \times 4 \times 512 = 12{,}288$ prototype parameters, compared to $K \times d = 3{,}072$ for V2.
-This four-fold increase in prototype parameters, combined with the limited training set (55--145 training tiles per class, mean $\sim$85; Table~\ref{tab:dataset_config_anorak}), leads to overfitting: V3 achieves 91.79\% macro-F1 versus V2's 92.31\% in 15-run evaluation (Section~\ref{sec:eval:pattern:kfold}).
+This four-fold increase in prototype parameters, combined with the limited training set (509 training tiles, 38--166 per class in the executed split), raises the risk of overfitting.
+In the 15-run evaluation V3 achieves 91.79\% macro-F1 versus V2's 92.31\% (Section~\ref{sec:eval:pattern:kfold}); the difference is not statistically significant ($p = 0.148$), so it is consistent with, but does not demonstrate, an overfitting penalty.
 V3 is therefore evaluated as an ablation condition rather than the primary proposed method.
 
 Figure~\ref{fig:v3_subcenters} illustrates the geometric difference
@@ -910,7 +888,7 @@ K-fold evaluation.
 \begin{figure}[!tp]
 \centering
 \includegraphics[width=\textwidth]{chapters/figures/fuzzyarcloss_v3_subcenters.png}
-\caption[FuzzyArcLoss V3 SubCenter extension: geometry and overfitting]{%
+\caption[FuzzyArcLoss V3 SubCenter extension: geometry and parameter cost]{%
     FuzzyArcLoss~V3 SubCenter extension compared to V2.
     \textbf{(a)}~Prototype geometry on a 2D slice of $\mathbb{S}^{511}$:
     V2 maintains one prototype per class (squares), while V3 adds $C = 4$
@@ -919,13 +897,11 @@ K-fold evaluation.
     The angular margin $m$ is applied relative to the nearest
     sub-center.
     \textbf{(b)}~Prototype parameter count: V3 requires $12{,}288$
-    parameters ($4\times$ V2's $3{,}072$), reducing the effective
-    samples-per-parameter ratio from $17.7$ to $4.4$, well below
-    the threshold where overfitting becomes likely on 55--145 training
-    tiles per class (mean $\sim$85).
+    parameters ($4\times$ V2's $3{,}072$), learned from only
+    509 training tiles.
     \textbf{(c)}~15-run K-fold evaluation: V3 achieves $91.79\%$
-    macro-F1 versus V2's $92.31\%$ ($-0.52$\,pp), confirming that
-    simpler models generalise better under data scarcity.}
+    macro-F1 versus V2's $92.31\%$ ($-0.52$\,pp, not statistically
+    significant).}
 \label{fig:v3_subcenters}
 \end{figure}
 
@@ -944,16 +920,18 @@ boundary.
 In the implemented configuration the thresholds were set by hand to
 $\tau_k = 0.35$ (micropapillary, papillary), $0.45$ (cribriform),
 $0.50$ (lepidic), $0.60$ (solid) and $0.65$ (acinar), with margins
-$m_k \in [0.25, 0.60]$ and scales $s_k \in [22, 35]$ following the
-same ordering.
+$m_k \in [0.25, 0.60]$ and scales $s_k \in [22, 35]$, both smallest
+for cribriform ($m_k = 0.25$, $s_k = 22$) and largest for acinar
+($m_k = 0.60$, $s_k = 35$).
 
 With six LUAD classes, this yields $3 \times 6 = 18$ scalar
 hyperparameters compared to V2's three.
 In the single-run screening (Section~\ref{sec:eval:pattern:singlerun}),
 V2~ClassParams achieves 93.03\% macro-F1 (rank~6 of~18), but it was
-excluded from the K-fold benchmark because the expanded Optuna search
-space (18~class-specific values instead of~3 global ones) would require
-disproportionate compute for limited expected gain.
+not carried into the K-fold benchmark: it is a configuration of the
+membership mechanism already represented by V2, and tuning its
+18~class-specific values (instead of~3 global ones) would require a
+far larger Optuna search than the one run for V2.
 V2~ClassParams is retained as a design reference for future work with
 larger datasets.
 
@@ -981,8 +959,7 @@ result that motivated the exclusion from the K-fold benchmark.
     for V2.
     \textbf{(c)}~Single-run screening (top 6 of 18 loss functions):
     ClassParams ranks 6th with 93.03\% macro-F1, a competitive result,
-    but it was excluded from the 15-run K-fold evaluation because of
-    the disproportionate search space cost.}
+    but it was not carried into the 15-run K-fold evaluation (see text).}
 \label{fig:v2_classparams}
 \end{figure}
 
@@ -994,7 +971,10 @@ The three key hyperparameters of FuzzyArcLoss~V2 (scale $s$, margin
 $m$, and threshold $\tau$) are treated as a continuous joint design
 choice and selected by Bayesian hyperparameter optimisation
 (Optuna~\cite{akiba2019optuna} with the Tree-structured Parzen
-Estimator~\cite{bergstra2011tpe}).
+Estimator~\cite{bergstra2011tpe}), jointly with a small set of
+training hyperparameters (backbone learning rate, head learning-rate
+multiplier, number of frozen backbone stages, warmup length, and the
+switch and focusing parameter $\gamma$ of the focal term).
 The methodological decisions captured at this layer are
 (i)~\emph{which} parameters belong to the search space and
 (ii)~\emph{what} validation objective the search optimises.
@@ -1011,12 +991,20 @@ precision--recall balance:
 \mathrm{avgPR} = \frac{\mathrm{MacroPrecision} + \mathrm{MacroRecall}}{2}.
 \end{equation}
 Macro-averaging ensures that minority patterns (particularly cribriform
-and micropapillary with $\sim$55 training tiles each out of 69 total;
-Table~\ref{tab:dataset_config_anorak}) contribute equally to
+and micropapillary, the two smallest classes) contribute equally to
 the objective.
 The search itself uses a deliberately truncated training protocol to
-explore the $(s, m, \tau)$ space efficiently; once the optimum is
+explore the search space efficiently; once the optimum is
 identified, the configuration is re-trained under the full protocol.
+For V2 the objective was evaluated on the same 80/20 split (128
+held-out tiles) that is later used for the single-run screening of
+Section~\ref{sec:eval:pattern:singlerun}.
+Loss hyperparameters were tuned only for the fuzzy variants V2 and
+V3~SubCenters (the shared training hyperparameters of all 18 runs
+were taken from an earlier Optuna search for V3~SubCenters), so the
+single-run figures of the tuned variants are optimistically biased
+relative to the baselines, whose loss hyperparameters keep their
+literature defaults.
 Concrete search-loop parameters (number of trials, per-trial epoch
 budget, pruning rule, sampler) are reported in
 Section~\ref{sec:impl:pattern:optuna_config}.
@@ -1071,7 +1059,9 @@ The notably high scale ($s^* = 46.1$ versus the default $s = 30$ in standard Arc
 A higher scale sharpens the softmax distribution, making the model more decisive.
 In standard ArcFace, this would risk training instability for ambiguous samples.
 In FuzzyArcLoss~V2, the fuzzy membership acts as a ``safety valve'': the reduced margin for uncertain samples ($\mu_i \approx 0.3$--$0.5$) compensates for the aggressive scale, preventing gradient explosion at decision boundaries.
-The margin $m^* = 0.518$ is close to the ArcFace default ($m = 0.5$), confirming that the modulation mechanism (not the raw margin magnitude) is the source of V2's advantage.
+The margin $m^* = 0.518$ stays close to the ArcFace default ($m = 0.5$), so the tuned configuration differs from the default mainly in its scale.
+The single-run screening is consistent with this reading: with default hyperparameters ($s = 30$, $m = 0.5$, $\tau = 0.5$) and plain cross-entropy, V2 scores 92.45\% macro-F1, practically tied with ArcFace (92.41\%), whereas the tuned V2 reaches 93.95\% (Table~\ref{tab:singlerun_all18}).
+The single-run advantage of V2 therefore comes from the combination of the membership mechanism with the larger scale it tolerates (and the LS+Focal objective), not from the membership mechanism alone; the untuned baselines of the K-fold benchmark should be read in that light.
 
 Figure~\ref{fig:optuna_search} visualises the 50-trial search
 process, showing the convergence behaviour and the relationship
@@ -1090,12 +1080,10 @@ between each hyperparameter and validation performance.
     \textbf{(b)}~Scale $s$ vs avgPR: the top-performing trials
     cluster at $s \approx 45$--$48$, substantially above the
     ArcFace default ($s = 30$, grey line).
-    The fuzzy membership safety valve enables these aggressive
-    scales without training instability.
+    This is consistent with the safety-valve interpretation of the
+    fuzzy membership.
     \textbf{(c)}~Margin $m$ vs avgPR: the optimal
-    $m^* = 0.518$ is close to the ArcFace default ($m = 0.5$),
-    confirming that the modulation mechanism (not the raw margin
-    magnitude) drives V2's advantage.
+    $m^* = 0.518$ is close to the ArcFace default ($m = 0.5$).
     \textbf{(d)}~Threshold $\tau$ vs avgPR: the top two trials
     converge to $\tau \approx 0.44$--$0.45$, defining the
     confidence boundary between the two membership bands.}
@@ -1113,7 +1101,11 @@ minority patterns equally;
 (ii)~the model checkpoint that propagates downstream is the
 $\mathrm{avgPR}$-best one rather than the last-epoch one, so that
 performance reported in Section~\ref{sec:eval:pattern} reflects the
-peak rather than the end of training; and
+peak rather than the end of training (no separate validation subset
+is carved out of the 637 tiles, so this best epoch is selected on the
+held-out evaluation split itself and the reported macro-F1 values
+carry the same optimistic bias as the best-epoch-on-test AUROCs of
+the mutation benchmark, Section~\ref{sec:eval:lim:design}); and
 (iii)~all reported evaluation metrics use the \emph{margin-free
 logits} (i.e., $s\cos\theta_k$ without the angular margin term),
 because the margin is a training-time regulariser and not a
@@ -1128,11 +1120,9 @@ reported in Section~\ref{sec:impl:pattern:training_protocol}.
 
 The training protocol above was not chosen \emph{a priori}; it is the
 end-state of a systematic audit of the pattern-classification pipeline
-that identified twenty implementation issues whose correction raised
-macro-F1 \emph{uniformly across all 18 loss-function variants} by
-approximately 18~percentage points
-(from $71$--$76$\,\% to $89$--$95$\,\% on single-run evaluation;
-see Section~\ref{sec:uc:pipeline_fixes}).
+that identified twenty implementation issues, whose correction
+raised single-run macro-F1 for all 18 loss-function variants
+(Section~\ref{sec:uc:pipeline_fixes}).
 Ten of those fixes are methodologically significant in that they
 constrain the design of \emph{any} fuzzy or angular-margin training
 pipeline on small histopathological datasets; the remaining ten are
@@ -1147,11 +1137,14 @@ significant fixes, ordered roughly by impact.
 \caption{The ten methodologically significant fixes in the pattern
 classifier pipeline audit.
 Impact bands: \textbf{HIGH} ($\geq 5$\,pp macro-F1 gain when
-isolated), \textbf{MEDIUM} ($1$--$5$\,pp).
-All ten fixes affected every one of the 18 loss-function variants
-equally; their uniformity is what justifies treating the post-audit
-state as a \emph{fair shared baseline} rather than as differential
-support for any one loss.}
+isolated), \textbf{MEDIUM} ($1$--$5$\,pp); the isolated gains overlap
+and are not additive.
+The fixes were applied to the shared training pipeline, so every one
+of the 18 loss-function variants was trained on the corrected baseline
+(fix~6 concerns only the variants trained with the LS+Focal objective);
+this uniformity is what justifies treating the post-audit state as a
+\emph{fair shared baseline} rather than as differential support for
+any one loss.}
 \label{tab:pipeline_fixes}
 \begin{tabular}{c l c}
 \hline
@@ -1161,25 +1154,26 @@ support for any one loss.}
 2 & fp32 precision (not fp16) & HIGH \\
 3 & Validation uses margin-free logits & HIGH \\
 4 & Test evaluation uses margin-free logits & HIGH \\
-5 & Label mapping: \texttt{normalize\_key} + fallback & HIGH \\
-6 & Loss: FocalCE with $\alpha = $ class-balanced & HIGH \\
+5 & Label mapping: file-key normalisation with fallback & HIGH \\
+6 & Loss: focal term with class-balanced $\alpha$ & HIGH \\
 7 & MixUp/CutMix disabled & MEDIUM \\
 8 & Gradient clipping disabled & MEDIUM \\
 9 & Train/test split: 80/20 (not 70/15/15) & MEDIUM \\
-10 & Model selection on $\mathrm{avgPR}$ (not val\_F1) & MEDIUM \\
+10 & Model selection on $\mathrm{avgPR}$ (not validation F1) & MEDIUM \\
 \hline
 \end{tabular}
 \end{table}
 
 \paragraph{Why these are methodological, not engineering.}
 Five of the fixes shape what a sound training pipeline for an angular
-margin loss \emph{must} look like, regardless of dataset.
+margin loss should look like on small histopathological datasets.
 \textbf{(i)~4-channel input (\#1).}
 Without an explicit binary tissue mask as a fourth channel, the model
 must rediscover the foreground--background distinction from only 637
 expert-annotated tiles; folding the mask in as a spatial prior
-removes that burden and is responsible for an estimated $15$--$20$\,pp
-of the audit's gain.
+removes that burden and, in isolation, is worth an estimated
+$15$--$20$\,pp, the largest single contribution to the audit's gain
+(the isolated gains of the fixes overlap and do not add up).
 \textbf{(ii)~fp32 numerics (\#2).}
 Mixed-precision (fp16) training silently corrupts gradients in
 ArcFace-style losses because $\cos\theta$ and $\arccos$ involve small
@@ -1199,7 +1193,7 @@ linear blending of labels destroys this geometry, and the audit
 confirmed that MixUp produced uniformly worse models across all 18
 variants.
 \textbf{(v)~$\mathrm{avgPR}$ model selection (\#10).}
-Validation-F1 with class imbalance can over-reward a checkpoint that
+Validation F1 under class imbalance can over-reward a checkpoint that
 sacrifices the minority cribriform/micropapillary classes;
 $\mathrm{avgPR}$ (Equation~\ref{eq:avgpr_optuna}) weights all six
 classes equally and is therefore the methodologically correct
@@ -1209,10 +1203,10 @@ are listed in the table for completeness; together with the five
 above they constitute the corrected baseline on which all
 comparisons of Section~\ref{sec:eval:pattern} rest.
 
-The same five insights apply directly to any application of ArcFace,
-CosFace, or SphereFace to small-dataset classification beyond
-histopathology, and constitute a practical methodological contribution
-of this book.
+The same five insights are likely to carry over to other applications
+of ArcFace, CosFace, or SphereFace to small-dataset classification,
+although they were verified only on the histopathology benchmark of
+this book; they constitute a practical methodological contribution.
 
 %% FROM THESIS Section 5.3: Implementation of Artefact 1: FuzzyArcLoss V2 Pattern Classifier
 % ============================================================================
@@ -1241,11 +1235,11 @@ Section~\ref{sec:eval:rq1}.
 The pattern classifier consists of three components:
 
 \begin{enumerate}
-    \item \textbf{Backbone:} CTransPath (Swin Transformer + CNN stem), loaded from the pretrained checkpoint. The first convolutional layer is expanded from 3 to 4 input channels (Section~\ref{sec:meth:mask_channel}) by duplicating and averaging the pretrained weights for the mask channel.
+    \item \textbf{Backbone:} CTransPath (Swin Transformer + CNN stem), loaded from the pretrained checkpoint. The first convolutional layer is expanded from 3 to 4 input channels (Section~\ref{sec:meth:mask_channel}); the pretrained RGB filters are kept and the mask-channel filter is initialised with their mean.
 
-    \item \textbf{Projection head:} A single linear layer $\mathbb{R}^{768} \to \mathbb{R}^{512}$ followed by batch normalisation and $\ell_2$ normalisation. The output lies on the unit hypersphere $\mathbb{S}^{511}$.
+    \item \textbf{Projection head:} A linear layer $\mathbb{R}^{768} \to \mathbb{R}^{512}$ followed by layer normalisation, a GELU activation and dropout ($p = 0.15$). The loss module $\ell_2$-normalises the output, which therefore lies on the unit hypersphere $\mathbb{S}^{511}$.
 
-    \item \textbf{Angular margin classifier:} The \texttt{FuzzyArcLossV2} module maintains a $6 \times 512$ weight matrix $\mathbf{W}$ (one prototype per class). During the forward pass, the module:
+    \item \textbf{Angular margin classifier:} The FuzzyArcLoss~V2 module maintains a $6 \times 512$ weight matrix $\mathbf{W}$ (one prototype per class). During the forward pass, the module:
     \begin{enumerate}
         \item $\ell_2$-normalises both $\mathbf{W}$ and the input embedding.
         \item Computes $\cos\theta_k = \tilde{\mathbf{w}}_k^\top \tilde{\mathbf{x}}$ for all $k$.
@@ -1255,7 +1249,7 @@ The pattern classifier consists of three components:
     \end{enumerate}
 \end{enumerate}
 
-The total parameter count is approximately 28 million (dominated by the CTransPath backbone), of which 3{,}072 are prototype parameters and 393{,}728 are projection head parameters.
+The total parameter count is approximately 28 million (dominated by the CTransPath backbone), of which 3{,}072 are prototype parameters and 394{,}752 are projection head parameters.
 
 \subsection{FuzzyArcLoss V2 Module: Implementation Details}
 \label{sec:impl:pattern:fuzzy_module}
@@ -1273,16 +1267,15 @@ The core of the FuzzyArcLoss~V2 implementation handles the numerical challenges 
 \subsection{Loss Function Variants Implemented}
 \label{sec:impl:pattern:losses}
 
-In total, 18 loss function variants were implemented for the ablation study; their families and hyperparameters are listed in Table~\ref{tab:loss_variants_bg} (Section~\ref{sec:bg:loss_catalogue}).
-All 18 variants share the same backbone architecture, projection head, training protocol, and augmentation pipeline, differing only in the loss computation module.
-This design ensures that performance differences are attributable to the loss function alone.
+In total, 18 loss function variants were implemented for the ablation study; their families and hyperparameters are listed in Table~\ref{tab:loss_variants_bg} (Section~\ref{sec:bg:loss_catalogue}), and all of them share the backbone, projection head and training run described in this section.
 
 \subsection{Optuna Search Configuration}
 \label{sec:impl:pattern:optuna_config}
 
 Section~\ref{sec:meth:pattern:optuna} fixes the search space (the
-three FuzzyArcLoss~V2 hyperparameters $s$, $m$, $\tau$) and the
-validation objective (avgPR, Equation~\ref{eq:avgpr_optuna}).
+three FuzzyArcLoss~V2 hyperparameters $s$, $m$, $\tau$ together with
+a small set of training hyperparameters) and the validation objective
+(avgPR, Equation~\ref{eq:avgpr_optuna}).
 The concrete search-loop configuration used to realise that design is:
 \begin{itemize}
     \item \textbf{Sampler.} Tree-structured Parzen Estimator
@@ -1290,25 +1283,30 @@ The concrete search-loop configuration used to realise that design is:
     Optuna~\cite{akiba2019optuna}, with default kernel-density
     settings.
     \item \textbf{Search ranges.}
-    $s \in [10, 64]$ (uniform); $m \in [0.1, 1.0]$ (uniform);
-    $\tau \in [0.1, 0.8]$ (uniform).
-    The lower bound on $s$ is set to the lowest value that still
-    sharpens the softmax beyond a uniform output; the upper bound
-    keeps the angular logits within fp32 range.
+    Loss hyperparameters: $s \in [15, 55]$, $m \in [0.1, 0.8]$,
+    $\tau \in [0.15, 0.85]$ (uniform).
+    Training hyperparameters: backbone learning rate in
+    $[10^{-5}, 5 \times 10^{-4}]$ (log-uniform), head learning-rate
+    multiplier in $[2, 15]$, number of frozen backbone stages in
+    $\{0, \ldots, 3\}$, warmup length in $\{3, \ldots, 10\}$ epochs,
+    focal term on or off, and focal $\gamma \in [1, 3]$.
     \item \textbf{Trial budget.} 50 trials.
     \item \textbf{Per-trial schedule.} Each trial trains for 60 epochs
-    rather than the full 120-epoch protocol; this yields a 2$\times$
-    speed-up in wall-clock time per trial without altering the
-    ranking of the candidates, which we verified by re-training the
-    top-3 trials at the full 120-epoch budget.
-    \item \textbf{Pruner.} \texttt{MedianPruner} with a 20-epoch
-    warmup: a trial is terminated early if its avgPR after epoch~20
-    is below the median avgPR of the completed trials at the same
-    epoch.
+    rather than the full 120-epoch protocol, halving the wall-clock
+    time per trial.
+    \item \textbf{Pruner.} Median pruning with five start-up trials and
+    a 15-epoch warm-up: a trial is terminated early once its avgPR
+    falls below the median of the earlier trials at the same epoch.
+    In the executed search 40 of the 50 trials were pruned (at about
+    epoch~20) and 10 ran to completion.
 \end{itemize}
-The optimum identified by this configuration is
-$(s^*, m^*, \tau^*) = (46.1, 0.518, 0.448)$
-(Equation~\ref{eq:optuna_result}).
+The optimum identified by this configuration (trial~\#30,
+avgPR $= 0.9306$) is $(s^*, m^*, \tau^*) = (46.1, 0.518, 0.448)$
+(Equation~\ref{eq:optuna_result}), with the focal term switched off
+and a backbone learning rate of $7.5 \times 10^{-5}$; only the three
+loss hyperparameters were carried into the benchmark runs, which use
+the shared training configuration of
+Section~\ref{sec:impl:pattern:training_protocol}.
 The 50-trial trajectory is visualised in
 Figure~\ref{fig:optuna_search}.
 
@@ -1320,24 +1318,34 @@ protocol are stated in Section~\ref{sec:meth:pattern:training}.
 The concrete training schedule that realises them is:
 \begin{itemize}
     \item \textbf{Optimiser:} AdamW~\cite{loshchilov2019adamw} with
-    weight decay $10^{-4}$.
-    \item \textbf{Learning rate schedule:} Initial learning rate
-    $10^{-4}$, with linear warmup for 5 epochs followed by cosine
-    annealing~\cite{loshchilov2017sgdr} to $10^{-6}$.
-    \item \textbf{Warmup formula:}
-    $\text{lr}_{\text{epoch}} = \text{lr}_{\text{base}}
-    \cdot (\text{epoch} + 1) / \text{warmup\_epochs}$.
+    weight decay $10^{-4}$ and differential learning rates: $8.43
+    \times 10^{-5}$ for the backbone and $5.92 \times 10^{-4}$
+    ($7.02\times$ the backbone rate) for the projection head and the
+    loss-module prototypes.
+    The first two of the four backbone stages are frozen.
+    These shared training values were taken from the Optuna search
+    for V3~SubCenters and are identical for all 18 loss variants.
+    \item \textbf{Learning rate schedule:} linear warmup over 6 epochs,
+    $\text{lr}_{e} = \text{lr}_{\text{base}} \cdot (e + 1) / 6$ for
+    epochs $e = 0, \ldots, 5$, followed by cosine
+    annealing~\cite{loshchilov2017sgdr} towards zero at the last epoch.
     \item \textbf{Epochs:} 120 (empirically reduced from an initial
-    150 to prevent overfitting on the 637-tile ANORAK dataset, with
-    55--145 training tiles per class).
+    150 to prevent overfitting on the 637-tile ANORAK dataset).
     \item \textbf{Precision:} fp32. Mixed-precision (fp16) was found
     to corrupt angular margin gradients; see
-    Section~\ref{sec:uc:pipeline_fixes}.
-    \item \textbf{Batch size:} 32 with \texttt{drop\_last=True} and
-    plain shuffle (no \texttt{WeightedRandomSampler}).
-    \item \textbf{Augmentation:} Random horizontal/vertical flip,
-    random rotation ($\pm 90^{\circ}$), colour jitter (brightness,
-    contrast, saturation, hue), Gaussian blur. MixUp and CutMix are
+    Section~\ref{sec:meth:pattern:pipeline_audit}.
+    \item \textbf{Batch size:} 8 tiles per GPU, i.e.\ 48 per step
+    on the six GPUs of the compute server, with incomplete final
+    batches dropped and plain shuffling (no class-balanced resampling).
+    \item \textbf{Augmentation:} applied on the GPU to the 4-channel
+    input, with geometric transforms acting jointly on image and mask:
+    random horizontal and vertical flips, random rotation
+    ($\pm 15^{\circ}$), random resized crop (scale $0.6$--$1.0$);
+    colour jitter (brightness, contrast, saturation $0.2$, hue $0.05$)
+    and Gaussian blur on the RGB channels only.
+    No separate stain-perturbation step is applied in this
+    augmentation path.
+    MixUp and CutMix are
     explicitly disabled because they would interpolate the angular
     margin targets and break the FuzzyArcLoss~V2 modulation.
     \item \textbf{Combined loss weighting.}
@@ -1369,13 +1377,15 @@ Table~\ref{tab:hyper_fuzzyarc2}.}
 \textbf{Parameter} & \textbf{Description} & \textbf{Value} \\
 \hline
 Optimiser & Decoupled-WD~\cite{loshchilov2019adamw} & AdamW \\
-Initial learning rate & & 1e-4 \\
+Backbone learning rate & & 8.43e-5 \\
+Head and prototype learning rate & $7.02\times$ backbone rate & 5.92e-4 \\
+Frozen backbone stages & of four & 2 \\
 Weight decay & & 1e-4 \\
 Scheduler & Cosine annealing~\cite{loshchilov2017sgdr} + warmup & yes \\
-Warmup epochs & & 5 \\
-Final learning rate & Cosine floor & 1e-6 \\
+Warmup epochs & Linear & 6 \\
+Final learning rate & Cosine decay & 0 \\
 Epochs & Empirically reduced from 150 & 120 \\
-Batch size & With \texttt{drop\_last=True} & 32 \\
+Batch size & Per GPU (six GPUs), last batch dropped & 8 \\
 Combined-loss weight & $\alpha$ in $\alpha\mathcal{L}_{\text{CE-smooth}} + (1-\alpha)\mathcal{L}_{\text{focal}}$ & 0.6 \\
 Label-smoothing & $\epsilon$~\cite{szegedy2016rethinking} & 0.1 \\
 Focal loss & $\gamma$~\cite{lin2017focal} & 2.0 \\
@@ -1383,7 +1393,7 @@ MixUp / CutMix & Disabled (would interpolate angular targets) & off \\
 Gradient clipping & & off \\
 Model selection & avgPR (Eq.~\ref{eq:avgpr_optuna}) on held-out fold & best ckpt \\
 Evaluation logits & Margin-free $s\cos\theta_k$ & yes \\
-Random seed & & 42 \\
+Random seed & Single run; K-fold seeds 42, 123, 2026 & 42 \\
 \hline
 \end{tabular}
 \end{table}
@@ -1425,13 +1435,13 @@ compute-intensive stage:
     pattern probability vectors ($N_s \times 6$, float32).
     Half precision was considered for the embeddings and rejected:
     it quantises the CTransPath features to three significant
-    digits, and storage on the DGX was not a constraint.
+    digits, and storage on the compute server was not a constraint.
 \end{enumerate}
 
 \textbf{Computational cost.}
 Extracting embeddings for all 687 slides of the inventory
 ($\sim$17 million tiles) required approximately 3--4 hours on
-6$\times$ H100 GPUs. The resulting data occupies 38.6\,GB
+6$\times$ H100 GPUs. The resulting data occupies $\approx$35--39\,GB
 (embeddings in float32) plus approximately 400\,MB (pattern
 probabilities in float32).
 
@@ -1456,30 +1466,24 @@ multi-slide patients, or slides of unsequenced patients.
 Before any of the methodology of Section~\ref{sec:meth:pattern_classifier} was
 applied to the LUAD use case, a systematic audit of the pattern
 classification training pipeline identified twenty implementation
-issues (ten methodologically significant and ten low-impact code
-fixes) whose correction raised macro-F1 uniformly by approximately
+issues: ten methodologically significant fixes, listed with their
+rationale in Table~\ref{tab:pipeline_fixes}
+(Section~\ref{sec:meth:pattern:pipeline_audit}), and ten low-impact
+code fixes documented in the public repository.
+Their correction raised single-run macro-F1 by approximately
 \textbf{18 percentage points (from 71--76\,\% to 89--95\,\% across all
-18 loss-function variants)} on single-run evaluation.
+18 loss-function variants)}.
 The pre-audit figures come from development runs whose logs were
 overwritten as the fixes were applied incrementally; they are
 reported here as the historical context of the audit, not as an
 archived result, and no conclusion of this book depends on them.
-The crucial property of this audit is \emph{uniformity}: every fix
-affected all 18 losses equally, so the corrections establish a
-\textbf{correct and fair experimental baseline} rather than
-preferentially advantaging any one method.
-The ten methodologically significant fixes (4-channel input, fp32
-numerics, margin-free evaluation logits, MixUp/gradient-clipping
-disablement, $\mathrm{avgPR}$ model selection, and the others) and
-their rationale are listed in Table~\ref{tab:pipeline_fixes}
-(Section~\ref{sec:meth:pattern:training}); the ten code-level fixes
-are documented in the public repository, and the corresponding
-training protocol is given in
-Section~\ref{sec:impl:pattern:training_protocol} of this chapter,
-with the run pointers in Appendix~\ref{app:reproducibility}.
-The relevance of the audit to the present chapter is the single
-headline number: every benchmark result reported in
-Section~\ref{sec:eval:pattern} sits on top of this corrected baseline.
+Because the fixes were applied to the shared pipeline that all 18
+losses use, the corrections establish a \textbf{correct and fair
+experimental baseline} rather than preferentially advantaging any one
+method.
+Every benchmark result reported in Section~\ref{sec:eval:pattern} sits
+on top of this corrected baseline; the run pointers are given in
+Appendix~\ref{app:reproducibility}.
 
 %% FROM THESIS Section 6.1: Evaluation of Artifact 1: Pattern Classification
 % ============================================================================
@@ -1498,20 +1502,10 @@ Prior to the rigorous K-fold evaluation, all 18 loss function variants
 train/test split (509 training tiles, 128 test tiles) to identify the
 top performers for the computationally expensive multi-seed
 cross-validation.
-A prerequisite for meaningful loss function comparison was establishing
-a correct experimental baseline.
-The pipeline corrections documented in
-Section~\ref{sec:uc:pipeline_fixes} (4-channel mask input, fp32
-precision, and margin-free evaluation logits) raised all 18 variants
-uniformly by approximately 18~percentage points in macro-F1 (from
-71--76\% to 89--95\%; the pre-audit values are from development
-logs, see Section~\ref{sec:uc:pipeline_fixes}).
-Because this improvement was \emph{universal} across all loss functions,
-it represents the establishment of a fair experimental foundation
-rather than a contribution of any specific method.
-With this corrected baseline in place, any remaining performance
-differences between loss functions are attributable to the loss
-functions themselves.
+All variants were trained on the corrected pipeline of
+Section~\ref{sec:uc:pipeline_fixes}, so the remaining differences
+reflect the loss functions (and, for the two Optuna-tuned fuzzy
+variants, their tuning; Section~\ref{sec:meth:pattern:optuna}).
 
 Table~\ref{tab:singlerun_all18} reports the single-run macro-F1 for all
 18 loss functions within the corrected pipeline.
@@ -1525,8 +1519,8 @@ to select five representative methods for the definitive K-fold evaluation
 \small
 \caption{All 18 loss functions ranked by macro-F1 on a single 80/20
 split (128 test tiles), as recorded in the archived ablation log.
-``Epoch'' is the epoch at which the best validation checkpoint was
-reached.
+``Epoch'' is the epoch at which the best checkpoint on the 128-tile
+evaluation split was reached (no separate validation subset).
 Methods marked with $\bigstar$ were carried into the 15-run K-fold
 evaluation.
 Results are from a single run and should \emph{not} be used as
@@ -1579,7 +1573,7 @@ evaluation design.
 First, SphereFace ranked first (95.03\%) and FuzzyArcLoss~V2 second
 (93.95\%), separated by 1.08~pp on 128 test samples; one test tile
 corresponds to about 0.8~pp of accuracy, and the fold-to-fold standard
-deviation later measured in the K-fold evaluation (2.0--2.5~pp) is
+deviation later measured in the K-fold evaluation (1.9--2.5~pp) is
 twice this gap.
 The question of which method truly generalises better could not be
 resolved without multi-run evaluation.
@@ -1593,16 +1587,17 @@ paradigms rather than strictly by single-run rank:
 the single-run leader (SphereFace) and the canonical additive-margin
 reference (ArcFace, rank~11) for the fixed-margin family; the Optuna-tuned
 V2 (rank~2) and V3~SubCenters (rank~7) for the fuzzy family, the latter
-because it is the only variant that changes the prototype geometry
-rather than the membership function; and Softmax~CE (rank~14) as the
+because it is the Optuna-tuned variant that changes the prototype
+geometry rather than the membership function (V2.5~SubCenters also
+uses sub-centres, but with untuned defaults); and Softmax~CE (rank~14) as the
 margin-free control.
 The remaining fuzzy variants (V2.5, V2~ClassParams, V2.5~ClassParams,
 V1, V2~(CE), V3~Entropy, V3~TopGap) are configurations of the same
 membership mechanism already represented by V2 and V3~SubCenters, and
 AdaptiveFace, CosFace, SphereFace2, VPL and UniFace are margin variants
 already represented by ArcFace and SphereFace; the computational cost
-of 15 runs per method ($\sim$2.2~hours each) constrained the number of
-methods.
+of 15 runs per method (about 2.2~GPU-server hours per method)
+constrained the number of methods.
 A consequence worth stating is that the K-fold ranking of
 Section~\ref{sec:eval:pattern:kfold} compares FuzzyArcLoss~V2 with the
 strongest fixed-margin and margin-free alternatives, not with every
@@ -1617,7 +1612,7 @@ variant in Table~\ref{tab:singlerun_all18}.
 \label{sec:eval:pattern:kfold}
 
 The primary evaluation employed 5-fold stratified cross-validation
-repeated with 3 random seeds (42, 123, 2026), yielding 15 independent
+repeated with 3 random seeds (42, 123, 2026), yielding 15
 runs per method (75 total training runs across 5 methods).
 Table~\ref{tab:kfold_f1} reports the final rankings.
 
@@ -1651,7 +1646,7 @@ Mean macro-F1 $\pm$ standard deviation with 95\% confidence intervals.}
 \caption[K-fold evaluation: 5 methods]{%
     Bar chart of Table~\ref{tab:kfold_f1}.
     Mean macro-F1 (solid bars with error bars $\pm$ std) and mean
-    accuracy (translucent bars) across 15 independent runs.
+    accuracy (translucent bars) across 15 runs.
     FuzzyArcLoss~V2 (purple) ranks first in macro-F1 (92.31\%).
     The ranking reversal from the single-run screening
     (Figure~\ref{fig:singlerun_bar}) is evident: SphereFace drops
@@ -1664,8 +1659,8 @@ FuzzyArcLoss~V2 achieves the highest mean macro-F1 of $92.31\% \pm 2.05$
 across 15 runs, while SphereFace, which appeared to be the top performer
 in the single-run screening (Table~\ref{tab:singlerun_all18}), drops to
 last place with $90.03\% \pm 2.51$.
-SphereFace's single-run result of 95.03\% was a favourable split artefact
-that the multi-run evaluation corrects by a full 5 percentage points.
+SphereFace's single-run result of 95.03\% thus most likely reflects a
+favourable split; its 15-run mean is 5 percentage points lower.
 This reversal underscores the necessity of multi-run evaluation on small
 datasets: any conclusion drawn from a single split of 128 test samples
 would have been misleading.
@@ -1694,10 +1689,10 @@ strictly higher macro-F1.}
 \textbf{Interpretation} \\
 \hline
 SphereFace &
-  $+$2.28\,pp & $0.001^{*}$ & 1.00 (large) & 14/15 &
+  $+$2.28\,pp & $0.0011^{*}$ & 1.00 (large) & 14/15 &
   V2 significantly better \\
 Softmax (CE) &
-  $+$0.78\,pp & 0.138 & 0.39 (small) & 9/15$^{\dagger}$ &
+  $+$0.77\,pp & 0.138 & 0.39 (small) & 9/15$^{\dagger}$ &
   V2 edges Softmax; not significant \\
 V3 SubCenters &
   $+$0.52\,pp & 0.148 & 0.25 (small) & 10/15 &
@@ -1715,7 +1710,7 @@ both methods achieved 92.2\% macro-F1).
 \end{table}
 
 The comparison between V2 and SphereFace is statistically significant
-($p = 0.001$) with a large effect size (Cohen's $d = 1.00$) and V2
+($p = 0.0011$) with a large effect size (Cohen's $d = 1.00$) and V2
 winning 14 of 15 runs.
 SphereFace's large fixed multiplicative margin ($m = 4$) produces the
 highest variance among all methods (std = 2.51), suggesting that its
@@ -1728,16 +1723,25 @@ ambiguous samples near class boundaries, produces more consistent
 performance across splits.
 
 The differences between V2 and ArcFace ($+$0.14~pp, $p = 0.651$),
-V3~SubCenters ($+$0.51~pp, $p = 0.148$), and Softmax~CE ($+$0.78~pp,
+V3~SubCenters ($+$0.52~pp, $p = 0.148$), and Softmax~CE ($+$0.77~pp,
 $p = 0.138$; all values from Table~\ref{tab:pattern_stats}) are not
 statistically significant at $p < 0.05$.
 However, the consistent ranking (V2 first in all comparisons) and the
 directional advantage across 9--10 of 15 runs suggest a real but small
 effect that the 15-run protocol lacks power to confirm.
 With $n = 15$ paired observations, the minimum detectable effect at
-80\% power and $\alpha = 0.05$ is approximately $d \approx 0.78$,
+80\% power and $\alpha = 0.05$ is approximately $d_z \approx 0.78$
+(paired effect size; the table reports pooled-SD Cohen's $d$, and the
+paired $d_z$ of the V2-vs-SphereFace comparison is 1.06),
 meaning that only large effects (such as the V2-vs-SphereFace gap) can
 be reliably detected.
+The 15 runs are also not fully independent (the three seeds reuse the
+same 637 tiles, so folds overlap across seeds), which makes the paired
+$p$-values somewhat optimistic.
+Finally, V2 and V3~SubCenters enter the comparison with Optuna-tuned
+loss hyperparameters, whereas ArcFace, SphereFace and Softmax keep
+their literature defaults (Section~\ref{sec:meth:pattern:optuna});
+the near-tie with ArcFace should be read with that asymmetry in mind.
 
 
 \subsubsection{Per-Class Analysis}
@@ -1754,7 +1758,7 @@ the five evaluated methods.
 The six classes are the ANORAK-annotated LUAD histological growth
 patterns: cribriform (Cri), micropapillary (MPap), solid (Sol),
 papillary (Pap), acinar (Aci), and lepidic (Lep).
-Cribriform, with only $\sim$55 training samples, is the hardest class.}
+Cribriform, the smallest class (about 38 training tiles per fold), is the hardest class.}
 \label{tab:perclass_f1}
 
 \begin{tabular}{l c c c c c c}
@@ -1788,14 +1792,17 @@ SphereFace &
 \caption[Per-class F1 across 5 methods]{%
     Bar chart of Table~\ref{tab:perclass_f1}.
     Per-class F1 (mean $\pm$ std across 15 runs) for the five
-    evaluated methods.
+    evaluated methods; tile counts next to the class names are the
+    training tiles of the executed 509-tile split.
     Red shading highlights the two minority classes (cribriform and
-    micropapillary, both 55 training tiles, identical
-    \emph{class size}, defined as per-class training-tile count).
-    Despite identical sample counts, V2 leads on cribriform
-    (ambiguous boundary with acinar) but not on micropapillary
-    (visually distinctive), illustrating boundary-dependent
-    rather than class-size-dependent behaviour.}
+    micropapillary, about 38 and 46 training tiles per fold;
+    \emph{class size} is the per-class training-tile count).
+    V2 leads on cribriform (ambiguous boundary with acinar) but not
+    on micropapillary (well separated from cribriform, acinar and
+    solid in the embedding space); because the two classes
+    have similar, though not identical, sizes, this pattern is more
+    consistent with boundary-dependent than with class-size-dependent
+    behaviour.}
 \label{fig:perclass_f1_bar}
 \end{figure}
 
@@ -1804,11 +1811,12 @@ Four findings emerge from the per-class analysis.
 \textbf{First, FuzzyArcLoss~V2 achieves the highest \emph{mean} F1 on
 the cribriform class} (83.6\% versus ArcFace's 81.4\% and SphereFace's
 76.1\%), \textbf{but not on micropapillary} (93.8\% versus ArcFace's
-94.9\%), \textbf{despite both being minority classes with identical
-sample counts ($\sim$55 training tiles).}
+94.9\%), \textbf{although both are minority classes of similar size
+(about 38 and 46 training tiles per fold).}
 A caveat is necessary: the cribriform standard deviations are high
 across all methods ($\pm 9.2$--$12.8$), reflecting the inherent
-difficulty of this class on $\sim$55 tiles with 5-fold splitting.
+difficulty of this class with so few training tiles under 5-fold
+splitting.
 The $+2.2$~pp mean advantage of V2 over ArcFace on cribriform
 (Table~\ref{tab:perclass_f1}) is
 therefore a \emph{directional trend} rather than a statistically
@@ -1817,50 +1825,54 @@ ranges ($[74.4, 92.8]$ vs $[71.4, 91.4]$) precludes a strong
 per-class claim.
 Nevertheless, the \emph{direction} of the effect (V2 leads on the
 ambiguous-boundary class but trails on the crisp-boundary class) is
-itself the informative finding: V2's advantage is
-\emph{morphological-boundary-dependent, not class-size-dependent}.
+itself the informative finding: it suggests that V2's advantage is
+\emph{morphological-boundary-dependent rather than class-size-dependent}.
+The comparison is only approximately size-controlled: cribriform is
+also the smaller of the two classes, so a rarity effect cannot be
+excluded on the basis of these two classes alone.
 Two definitions are used in the rest of the book when this
 phrase appears.
 \textbf{(i)~Boundary} refers to the \emph{decision surface
 between two adjacent histological pattern classes}, parameterised
 by their inter-annotator agreement
-($\kappa = 0.38$ for the predominant pattern overall, with the
-acinar--cribriform cut among the hardest
-\cite{thunnissen2012reproducibility}): a boundary is
+($\kappa = 0.38$ for the predominant pattern
+overall~\cite{thunnissen2012reproducibility}): a boundary is
 \emph{ambiguous} when adjacent classes overlap morphologically
 and expert pathologists disagree on the cut, and
 \emph{crisp} when the visual distinction is unambiguous.
 \textbf{(ii)~Class size} denotes the number of training tiles
-available for a given class (cribriform and micropapillary both
-have $55$ training tiles, so class size is held constant in this
-comparison; \emph{not} the size of the overall training dataset).
-Cribriform is a high-grade acinar variant whose morphological boundary
-with acinar is genuinely ambiguous, the confusion matrix
+available for a given class (cribriform and micropapillary have
+about $38$ and $46$ training tiles per fold, so class size is
+approximately, not exactly, matched in this comparison; \emph{not}
+the size of the overall training dataset).
+Cribriform's morphological boundary with acinar is genuinely
+ambiguous: the confusion matrix
 (Figure~\ref{fig:confusion_matrix}) confirms cribriform--acinar as
-the primary error mode, and inter-observer agreement on the
-predominant pattern is low ($\kappa = 0.38$~\cite{thunnissen2012reproducibility}),
-with this cut among the hardest.
-V2's reduced margin for low-confidence tiles prevents the model from
-memorising arbitrary labels at this fuzzy boundary, producing the
-$+2.2$~pp advantage over ArcFace and $+7.5$~pp over SphereFace
-(Table~\ref{tab:perclass_f1}).
+the primary error mode, and the WHO classification describes
+cribriform as a high-grade acinar variant~\cite{who2021thoracic}.
+V2's reduced margin for low-confidence tiles is designed to keep the
+model from memorising arbitrary labels at this fuzzy boundary, which
+is consistent with the $+2.2$~pp advantage over ArcFace and $+7.5$~pp
+over SphereFace (Table~\ref{tab:perclass_f1}).
 SphereFace's 76.1\% cribriform F1, combined with the highest per-class
-standard deviation (12.8), confirms that its fixed multiplicative
+standard deviation (12.8), suggests that its fixed multiplicative
 margin of $m = 4$ is too aggressive for ambiguous boundaries.
 
 Micropapillary, by contrast, is well separated from cribriform,
 acinar and solid in the embedding space: floating cell clusters
 lacking fibrovascular cores are morphologically dissimilar to those
 patterns, and its only confusions are with papillary
-(Section~\ref{sec:eval:pattern:confusion}).
-ArcFace's fixed full margin is appropriate here because the
-class boundary is comparatively crisp in the embedding space; V2's gentle margin for uncertain
+(Section~\ref{sec:eval:pattern:confusion}), the boundary on which
+pathologists themselves agree least.
+ArcFace's fixed full margin is appropriate here because, apart from
+papillary, the class boundaries are comparatively crisp in the
+embedding space; V2's gentle margin for uncertain
 samples provides no advantage, and may slightly relax the angular
 separation, on tiles that are not genuinely ambiguous
 (ArcFace: 94.9\% vs V2: 93.8\%).
 
 \textbf{Second, the implication is that V2's fuzzy membership modulation
-targets morphological ambiguity, not class rarity}: it helps where
+appears to target morphological ambiguity rather than class rarity}: it helps where
 inter-class transitions are gradual (cribriform--acinar), not where
 classes are merely small (micropapillary).
 
@@ -1875,7 +1887,7 @@ The inter-method F1 range (best minus worst) is 7.5~pp for cribriform
 (ambiguous boundary with acinar), 3.7~pp for micropapillary
 (moderate boundary ambiguity with papillary), and only 0.8~pp for
 solid (visually distinctive).
-This confirms that the choice of loss function matters most where
+This suggests that the choice of loss function matters most where
 morphological boundaries are gradual, precisely the setting for which
 FuzzyArcLoss~V2 was designed.
 The implication for practitioners is that V2's benefit should be
@@ -1887,21 +1899,23 @@ Figure~\ref{fig:boundary_vs_size} visualises this distinction.
 \begin{figure}[!tp]
 \centering
 \includegraphics[width=\textwidth,height=0.62\textheight,keepaspectratio]{chapters/figures/boundary_vs_size_v2.png}
-\caption[V2 advantage: boundary-dependent, not class-size-dependent]{%
+\caption[V2 advantage: boundary ambiguity versus class size]{%
     FuzzyArcLoss~V2's per-class F1 advantage over ArcFace
     ($\Delta$\,pp) plotted against boundary ambiguity and class
     size (\emph{class size} = number of training tiles for that
-    class; \emph{not} dataset size).
+    class in the executed 509-tile split; \emph{not} dataset size).
+    Deltas and inter-method F1 ranges are computed from
+    Table~\ref{tab:perclass_f1}.
     \textbf{(a)}~V2 advantage vs boundary ambiguity (inter-method F1
-    range): cribriform (high ambiguity, $+2.2$~pp) and micropapillary
-    (moderate ambiguity, $-1.1$~pp) have the same training size
-    (55 tiles) but opposite effects.
-    The positive correlation ($r = 0.61$) confirms that V2's benefit
-    increases with boundary ambiguity.
-    \textbf{(b)}~V2 advantage vs class size ($r = -0.25$): no
-    meaningful correlation.
-    Cribriform and micropapillary (both 55 tiles, circled) demonstrate
-    that identical sample count produces opposite V2 deltas when
+    range): cribriform (high ambiguity, 38 training tiles, $+2.2$~pp)
+    and micropapillary (moderate ambiguity, 46 tiles, $-1.1$~pp) have
+    similar training sizes but opposite effects.
+    The positive correlation ($r = 0.63$, six classes only) suggests
+    that V2's benefit increases with boundary ambiguity.
+    \textbf{(b)}~V2 advantage vs class size: only a weak negative
+    correlation ($r = -0.28$).
+    Cribriform and micropapillary (arrows) show that two minority
+    classes of similar size can produce opposite V2 deltas when
     boundary ambiguity differs.
     Bubble size encodes training tiles (a) or boundary ambiguity (b).
     Green region: V2 leads; red region: ArcFace leads.}
@@ -1918,23 +1932,17 @@ The V2 Optuna model achieved avgPR = 0.9306 on the screening split,
 outperforming the V3~SubCenters Optuna search
 (avgPR = 0.9127) by $+1.8$ percentage points.
 
-The convergence of the margin $m$ to a value close to the ArcFace
-default ($m = 0.5$) while the scale $s$ diverged significantly
-($46.1$ versus the default $30$) confirms that the performance advantage
-of V2 arises from the \emph{modulation mechanism} rather than from the
-raw margin magnitude.
-A higher scale sharpens the softmax distribution, making the model more
-decisive.
-In standard ArcFace, this would risk training instability for ambiguous
-samples.
-In FuzzyArcLoss~V2, the fuzzy membership acts as a ``safety valve'': the
-reduced margin for uncertain samples ($\mu_{i} \approx 0.3$--$0.5$)
-compensates for the aggressive scale, preventing gradient explosion at
-decision boundaries.
-Label Smoothing~$+$~Focal weighting was fixed as the auxiliary loss
-before the search (the Optuna space covers only $s$, $m$ and $\tau$),
-consistent with the theoretical complementarity of output-level label smoothing and
-embedding-level fuzzy margin softening.
+These are best-trial values under the truncated search protocol; the
+V2 value was obtained on the same split as the single-run screening
+and is therefore optimistic.
+The margin converged close to the ArcFace default while the scale
+moved well above it ($46.1$ versus $30$); the interpretation of this
+pattern, and its limits, are discussed in
+Section~\ref{sec:meth:pattern:optuna}.
+Although the best trial switched the focal term off, the benchmark
+runs keep the label-smoothing plus focal objective of
+Section~\ref{sec:meth:pattern:combined_loss} for all LS+Focal variants
+and take only $s$, $m$ and $\tau$ from the search.
 
 
 \subsubsection{Summary of Pattern Classification Evaluation}
@@ -1945,30 +1953,33 @@ screening and yields the following conclusions for RQ1:
 
 \begin{enumerate}
     \item FuzzyArcLoss~V2 ranks first with 92.31\% mean macro-F1 over
-    15 independent runs, ahead of all baselines in the mean.
+    15 runs, ahead of all baselines in the mean.
 
     \item The advantage over SphereFace is statistically significant
-    ($p = 0.001$, Cohen's $d = 1.00$, 14/15 wins), establishing that
-    V2's fuzzy-adaptive margin produces reliably better generalisation
-    than SphereFace's aggressive fixed multiplicative margin on this
+    ($p = 0.0011$, Cohen's $d = 1.00$, 14/15 wins), indicating that
+    V2's fuzzy-adaptive margin generalises more reliably than
+    SphereFace's aggressive fixed multiplicative margin on this
     small dataset.
 
     \item V2 ranks first in \emph{every} pairwise comparison: $+$0.14~pp
-    over ArcFace, $+$0.52~pp over V3~SubCenters, and $+$0.78~pp over
+    over ArcFace, $+$0.52~pp over V3~SubCenters, and $+$0.77~pp over
     Softmax~CE (Table~\ref{tab:pattern_stats}), winning 9--10 of 15 runs
     in each case.
     These differences do not reach $p < 0.05$ because with only
     $n = 15$ paired observations, the protocol can only detect large
-    effects ($d \geq 0.78$); the consistent directional advantage
-    across all comparisons is nonetheless informative.
+    effects (paired $d_z \geq 0.78$); the consistent directional advantage
+    across all comparisons is nonetheless informative, keeping in mind
+    that V2 is Optuna-tuned while the fixed-margin baselines use
+    default loss hyperparameters.
 
-    \item V2's per-class advantage is boundary-dependent, not
-    class-size-dependent (\emph{class size} = number of training
-    tiles per class; cribriform and micropapillary both have $55$):
+    \item V2's per-class advantage appears boundary-dependent rather
+    than class-size-dependent (\emph{class size} = number of training
+    tiles per class; cribriform and micropapillary have about $38$ and
+    $46$ per fold):
     V2 leads on cribriform ($+$2.2~pp mean over ArcFace), whose
     boundary with acinar is genuinely ambiguous, but not on
-    micropapillary ($-$1.1~pp), an equally rare class whose boundary
-    with the other minority classes is comparatively crisp
+    micropapillary ($-$1.1~pp), a similarly rare class whose boundary
+    with acinar, cribriform and solid is comparatively crisp
     (Figure~\ref{fig:boundary_vs_size}).
     The high per-class standard deviations ($\pm$9--13) mean this is a
     directional trend rather than a statistically significant per-class
@@ -1976,12 +1987,10 @@ screening and yields the following conclusions for RQ1:
     boundaries, no advantage at crisp ones) is consistent with V2's
     design principle.
 
-    \item The systematic pipeline corrections (4-channel mask input,
-    fp32 precision, margin-free evaluation logits) established a correct
-    experimental baseline, raising all methods uniformly by $+$18~pp.
-    This universal improvement is not attributable to any loss function
-    but rather provides the fair foundation upon which the loss function
-    comparisons above become meaningful.
+    \item The pipeline corrections of Section~\ref{sec:uc:pipeline_fixes}
+    established the correct, shared experimental baseline on which the
+    loss function comparisons above rest; their gain is not
+    attributable to any loss function.
     The lesson is that implementation details are as critical as
     algorithmic innovation when applying angular margin losses to small
     histopathological datasets.
@@ -1993,16 +2002,23 @@ screening and yields the following conclusions for RQ1:
 
 To understand class-level error patterns beyond aggregate F1 scores,
 Figure~\ref{fig:confusion_matrix} presents the confusion matrix for
-FuzzyArcLoss~V2 on the ANORAK held-out validation set (128~tiles,
+FuzzyArcLoss~V2 on an ANORAK held-out split (128~tiles,
 20\,\% of the 637 annotated tiles, split seed~42; macro-F1 88.6\,\%
 on this split and checkpoint, which differ from the Optuna screening
 run of Table~\ref{tab:singlerun_all18} and are not comparable with
 its 93.95\,\%),
-with class names mapped to the official Zenodo annotation
-scheme (Table~\ref{tab:variant_types_patterns}).
+with class names mapped to the official ANORAK annotation
+scheme of the public data release (Table~\ref{tab:variant_types_patterns}).
 This is the single held-out evaluation of the final checkpoint and is
 distinct from the 15-run K-fold estimate of
 Section~\ref{sec:eval:pattern:kfold}.
+Its class counts (14 cribriform, 14 micropapillary, 25 papillary,
+17 lepidic, 22 solid and 36 acinar tiles) follow the corrected
+annotation mapping, whereas the screening and K-fold runs used the
+label index of the training pipeline, in which the class sizes differ
+(38 cribriform, 46 micropapillary, 100 papillary, 70 lepidic, 89 solid
+and 166 acinar of the 509 training tiles); per-class results of the
+two evaluations are therefore not directly comparable.
 
 \begin{figure}[!tbp]
 \centering
@@ -2010,7 +2026,7 @@ Section~\ref{sec:eval:pattern:kfold}.
 \caption[Confusion matrix: FuzzyArcLoss V2 on ANORAK validation set]{%
     Confusion matrix for FuzzyArcLoss~V2 on the ANORAK held-out
     validation set (N\,=\,128 tiles, macro-F1 88.6\,\%).
-    Class names follow the corrected Zenodo annotation mapping
+    Class names follow the corrected ANORAK annotation mapping
     (Table~\ref{tab:variant_types_patterns}).
     Acinar (36/36), lepidic (17/17), and solid (22/22) are perfectly
     classified.
@@ -2050,8 +2066,8 @@ Three observations emerge from the confusion matrix:
 A board-certified pathologist from SOLCA Guayaquil (Sociedad de Lucha Contra el
 C\'{a}ncer del Ecuador) independently reviewed eight subregions from
 five TCGA slides processed through LCHAI~v2.0.
-Of these, one case (TCGA-49-AAR9, solid-dominant) matched exactly,
-and one subregion (acinar) also matched.
+Of these, two subregions matched: one from a solid-dominant slide
+(TCGA-49-AAR9) and one acinar subregion.
 However, in five subregions the expert identified \emph{acinar} morphology
 where the model predicted \emph{micropapillary}, and in one subregion
 the expert found the tissue ``non-assessable'' while the model
