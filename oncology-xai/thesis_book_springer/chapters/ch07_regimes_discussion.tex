@@ -826,7 +826,7 @@ The AUPRC analysis (Figure~\ref{fig:auprc_by_gene}) adds that genes
 with low mutation prevalence are disproportionately affected by data
 scarcity (RBM10: best mean AUROC 0.661, mean AUPRC $\approx$0.18).
 Because prevalence is constant across conditions, the method
-comparisons are unaffected; the clinical-readiness implication is
+comparisons are not contradicted by AUPRC; the clinical-readiness implication is
 discussed in Section~\ref{sec:eval:lim:design}.
 
 \textbf{Success criterion:} Met.
@@ -1170,8 +1170,10 @@ be incorrect.
 This gap does \emph{not} invalidate the method comparisons reported
 in Sections~\ref{sec:eval:mutation:finding1}--%
 \ref{sec:eval:mutation:finding6}: because prevalence is constant
-across conditions, the relative ranking between methods is
-preserved under AUPRC.
+across conditions, all methods face the same AUPRC penalty, and no
+fold-paired AUPRC difference among the four embedding-based
+conditions (B2, PI-ABMIL, A and FC-MIL) reaches
+$p < 0.05$ for any gene.
 But it reveals that the current Conclusive/Inconclusive criterion
 based solely on AUROC can overstate clinical readiness for
 moderate-prevalence genes; a prevalence-aware criterion that

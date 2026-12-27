@@ -1486,13 +1486,18 @@ Two important implications follow:
     not the data) so all methods face the same prevalence-driven
     AUPRC penalty. AUROC and AUPRC are not mathematically
     rank-equivalent (their orderings can diverge under heavy
-    imbalance), but in practice the ranking observed under AUROC is
-    largely preserved under AUPRC for the six target genes (see
-    Figures~\ref{fig:auroc_by_gene} and~\ref{fig:auprc_by_gene}); for
-    instance, PI-ABMIL on STK11 maps from AUROC~0.695 to
-    AUPRC~$\approx$0.31. Findings~1--6 are based on relative rankings
+    imbalance). Under AUPRC the best-AUROC condition remains the
+    leader for EGFR, KRAS and KEAP1; for TP53, STK11 and RBM10 the
+    AUPRC leader is a different embedding-based condition (FC-MIL~0.706,
+    one-hot~0.344 and B2~0.204, respectively; see
+    Figures~\ref{fig:auroc_by_gene} and~\ref{fig:auprc_by_gene}), but
+    no pairwise AUPRC difference among the four embedding-based
+    conditions (B2, PI-ABMIL, A and FC-MIL) reaches $p < 0.05$ in the fold-paired tests for any gene, so they
+    lie within fold-to-fold noise. For instance, PI-ABMIL on STK11
+    maps from AUROC~0.695 to AUPRC~$\approx$0.31.
+    Findings~1--6 are based on relative rankings
     (``which method best handles gene $g$?'') rather than absolute
-    metric values, and therefore hold under either metric.
+    metric values, and are not contradicted by AUPRC.
 
     \item \textbf{The Conclusive/Inconclusive threshold may be
     optimistic for moderate-prevalence genes.}
