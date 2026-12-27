@@ -280,7 +280,7 @@ $^\P$Saldanha et al.: the main text highlights only EGFR in LUAD ($0.76 \pm 0.03
 $^\ddagger$DeepGEM reports an overall cross-gene AUROC range on the public TCGA set (0.82--0.96) rather than per-gene values; EGFR is the strongest (0.945) and STK11 is not among its targets.
 $^\|$EAGLE's 0.890 is the prospective silent-trial AUC (retrospective means: internal 0.847, external 0.870). CHIEF's validated LUAD-specific result is EGFR ($>0.70$ in held-out and independent sets); its strong TP53 signal is in other tumour types (low-grade glioma, adrenal, endometrial), not LUAD.
 Coudray et al.\ and Saldanha et al.\ are the only prior studies reporting STK11 and KEAP1 individually (Coudray's KEAP1 point estimate, 0.675, exceeds all three conditions here; its interval [0.466, 0.865] is wide); RBM10 is reported only by Saldanha et al.\ (supplementary).
-The rows for this book are the mean out-of-fold AUROC over 5 stratified folds on the 505-slide, one-slide-per-patient LUAD benchmark cohort (Table~\ref{tab:mutation_luad}; best-epoch values selected on the test fold, Section~\ref{sec:eval:lim:design}); B2 is the encoder-only ceiling baseline and bold marks the best of the three conditions per gene.
+The rows for this book are the mean out-of-fold AUROC over 5 stratified folds on the 505-slide, one-slide-per-patient LUAD benchmark cohort (Table~\ref{tab:mutation_luad}; best-epoch values selected on the test fold and therefore upper bounds, Section~\ref{sec:eval:lim:design}); B2 is the encoder-only ceiling baseline and bold marks the best of the three conditions per gene.
 The rows are only partly commensurable: Saldanha's TCGA cross-validation row is the closest match in cohort and protocol; the other prior values come from single held-out splits, external validation on other cohorts, or bar-chart readings, so the table maps the field rather than ranking methods.
 \end{flushleft}
 \end{table}
@@ -2535,7 +2535,8 @@ best-epoch-on-test values and should be read as upper bounds
     What the comparison \emph{does} establish is that, under the
     matched TCGA cross-validation protocol, the pattern-oriented
     embedding pipeline is at or above the closest published
-    public-data baseline on five of six genes.
+    public-data baseline on five of six genes, as an upper-bound
+    comparison given the best-epoch selection of this book's values.
 
     \item \textbf{vs.\ Tomita et al.\ (2022):} The B2 condition
     reports TP53 $0.718$ and EGFR $0.701$ versus $0.692$ and $0.681$

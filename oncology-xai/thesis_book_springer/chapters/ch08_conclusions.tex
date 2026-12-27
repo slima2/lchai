@@ -655,7 +655,7 @@ to keep the two tables orthogonal.}
 2(ii) & Which mutations lack an ANORAK footprint, and why? (each gene assigned to a regime) & Met \\
 3 & Fuzzy Choquet aggregation captures inter-pattern interactions? & Met \\
 4 & Clinically meaningful interpretability; fuzzy labels constrain LLM intensity terms? & Met (no hallucination audit) \\
-5 & Domain knowledge competitive at matched public-data scale? & Met; greater benefit under scarcity untested \\
+5 & Domain knowledge competitive at matched public-data scale? & Met (upper-bound comparison); greater benefit under scarcity untested \\
 6 & Ontology-grounded, provenance-tagged case explanations? & Met \\
 7 & DeepSearch produces provenance-tagged candidate relations (pending expert validation)? & Met \\
 \hline
@@ -746,7 +746,8 @@ stack.
 The hypothesis (Section~\ref{sec:intro:hypothesis}) is
 \emph{partially supported} (Section~\ref{sec:eval:hypothesis}):
 fuzzy-encoded domain knowledge achieves mutation-prediction
-performance competitive with the closest public-data peers while
+performance competitive with the closest public-data peers (an
+upper-bound comparison) while
 enabling a six-level interpretability framework.
 The support is gene-conditional (a mechanism-backed gain only on
 KRAS, Regime~C; encoder saturation on TP53 and EGFR, Regime~A;
